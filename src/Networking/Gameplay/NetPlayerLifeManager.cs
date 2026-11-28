@@ -1270,6 +1270,17 @@ namespace SULFURTogether.Networking.Gameplay
                 return true;
             }
 
+            // DR-9: only the host can decide that everyone is down. A client's sessions are itself and the host;
+            // other clients' life states reach it as relays, but they are not in its known-peer list. With three or
+            // more players a client whose host was already down concluded "all other peers are down" and died
+            // while another client was still up. A client goes down and leaves the verdict to the host's
+            // CheckAllDownedOnHost, which broadcasts the NativeDeathCommit to everyone.
+            if (NetConfig.GetMode() == NetMode.Client)
+            {
+                reason = "client leaves the all-down verdict to the host";
+                return false;
+            }
+
             foreach (string peerId in knownPeers)
             {
                 if (peerId == localPeerId) continue;
