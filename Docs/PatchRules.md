@@ -12,9 +12,12 @@
    Default to `[HarmonyPrefix]` or `[HarmonyPostfix]`.  
    Transpilers are forbidden unless explicitly approved — they break on game updates.
 
-4. **Every patch is disableable.**  
-   Each patch checks a `CoopConfig` entry at the top and returns early if disabled.  
-   At minimum, `EnableReverseProbe = false` must silence the whole probe system.
+4. **A log switch only switches logs.**  
+   A `.cfg` entry that reads as a log or probe switch may gate log lines, counters and dumps, never whether a patch
+   is installed when that patch carries co-op behaviour. Many patches that started as probes (the GameManager,
+   Unit, Npc and level groups in `ReverseProbePatches`, the generation-finalize hook in `LevelGenTracePatches`) now
+   do functional work, so their group switches are hardcoded on (`Fixed<bool>`, PG-1). Gate a new log line with a
+   `Log*` entry inside the patch body.
 
 5. **High-frequency methods must be throttled.**  
    Methods called every frame (Update, FixedUpdate, AI loop) must use `ReverseProbeState` to limit log output.  

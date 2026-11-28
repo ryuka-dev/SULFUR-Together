@@ -7,12 +7,14 @@ namespace SULFURTogether.Config
     {
         // ----- Debug / Probe master -----
         public ConfigEntry<bool> EnableDebugLog     { get; }
-        public ConfigEntry<bool> EnableReverseProbe { get; }
+        public Fixed<bool>       EnableReverseProbe { get; }  // functional: always on (PG-1)
 
         // ----- Probe categories -----
-        public ConfigEntry<bool> EnablePlayerProbe { get; }
-        public ConfigEntry<bool> EnableUnitProbe   { get; }
-        public ConfigEntry<bool> EnableNpcProbe    { get; }
+        // PG-1: these four (and EnableLevelProbe, EnableLevelGenTrace) gate whole patch groups that carry functional
+        // co-op code, not only log lines, so they are hardcoded on instead of player switches.
+        public Fixed<bool>       EnablePlayerProbe { get; }
+        public Fixed<bool>       EnableUnitProbe   { get; }
+        public Fixed<bool>       EnableNpcProbe    { get; }
         public ConfigEntry<bool> LogUnitReceiveDamage { get; }  // pure diagnostic log; the damage patch itself is functional + always-on
         // Issue #2 diag: ground-hazard / DoT status on the local player (poison/burning/bleed) — source identity + per-change
         // edge + live DoT coroutine count, to locate the client-side "poison stacks infinitely, instantly downs" runaway.
@@ -22,7 +24,7 @@ namespace SULFURTogether.Config
         public ConfigEntry<bool> LogTeleportDiag   { get; }
         public ConfigEntry<bool> EnableLootProbe   { get; }
         public ConfigEntry<bool> EnablePickupProbe { get; }
-        public ConfigEntry<bool> EnableLevelProbe  { get; }
+        public Fixed<bool>       EnableLevelProbe  { get; }  // functional: always on (PG-1)
 
         // ----- Noise-reduction probes (all default off) -----
         public ConfigEntry<bool> EnableVerboseUnitSpawnProbe { get; }
@@ -505,7 +507,7 @@ namespace SULFURTogether.Config
 
         // ----- Phase 5.3-F ClientHit visual + LevelGeneration trace -----
         public Fixed<bool>         EnableClientHitVisual               { get; } // functional: always on (release-hardcoded)
-        public ConfigEntry<bool>   EnableLevelGenTrace                 { get; }
+        public Fixed<bool>         EnableLevelGenTrace                 { get; } // functional: always on (PG-1)
         public ConfigEntry<bool>   LogLevelGenTrace                    { get; }
 
         // ----- Phase 5.0 Host-Driven Proxy Architecture ----- (functional/tuning hardcoded; Log*/Debug diagnostics kept)
@@ -578,12 +580,15 @@ namespace SULFURTogether.Config
 
             // master
             EnableDebugLog     = cfg.Bind("Debug", "EnableDebugLog",     false, "Verbose debug output.");
-            EnableReverseProbe = cfg.Bind("Debug", "EnableReverseProbe", true,  "Master switch for all reverse probes.");
+            // PG-1: the ReverseProbe groups hold functional patches (load gate, transition guards, downed system,
+            // client enemy puppets, seed reporting, ...), so neither the master switch nor the group switches may be
+            // turned off. Retired from the .cfg (CoopSettingsStore.RetiredCfgKeys).
+            EnableReverseProbe = new Fixed<bool>(true);
 
             // probe categories
-            EnablePlayerProbe = cfg.Bind("Probe", "EnablePlayerProbe", true, "Log GameManager player/state events.");
-            EnableUnitProbe   = cfg.Bind("Probe", "EnableUnitProbe",   true, "Log Unit / UnitManager lifecycle.");
-            EnableNpcProbe    = cfg.Bind("Probe", "EnableNpcProbe",    true, "Log Npc events.");
+            EnablePlayerProbe = new Fixed<bool>(true);
+            EnableUnitProbe   = new Fixed<bool>(true);
+            EnableNpcProbe    = new Fixed<bool>(true);
             LogUnitReceiveDamage = cfg.Bind("Probe", "LogUnitReceiveDamage", false,
                 "Log a line per Unit/Npc ReceiveDamage call (high-frequency in combat — default OFF). NOTE: this is a PURE LOG. The damage patches themselves (downed/client damage suppression, client→host hit forwarding, host Npc health-sync) are functional and always on, independent of this switch — see ApplyDamageForwardPatches. The old EnableDamageProbe/EnableNpcProbe gates conflated the two and could break combat when toggled off as a 'log'.");
             LogTeleportDiag   = cfg.Bind("Probe", "LogTeleportDiag",   false, "Diag (default OFF — high volume; also drives the per-enemy [PosDiag] line): TeleportPlayer.DoTeleport trigger + stack, local-player TeleportTo from/to, full DamageSourceData on suppressed puppet hits. Enable to debug teleport/position.");
@@ -593,7 +598,7 @@ namespace SULFURTogether.Config
                 "Diag (default OFF): FF-1 friendly-fire lines — per-proxy-hit source classification (sampled), FF hit request send/receive, session-settings broadcast/apply. PURE LOG; the friendly-fire feature itself is controlled by the connect-page toggle, not this switch.");
             EnableLootProbe   = cfg.Bind("Probe", "EnableLootProbe",   true, "Log LootManager and InventoryItem events.");
             EnablePickupProbe = cfg.Bind("Probe", "EnablePickupProbe", true, "Log InteractionManager pickup events.");
-            EnableLevelProbe  = cfg.Bind("Probe", "EnableLevelProbe",  true, "Log level generation and transition events.");
+            EnableLevelProbe  = new Fixed<bool>(true); // PG-1: also gates the level seed report
 
             // noise-reduction (all default off)
             EnableVerboseUnitSpawnProbe = cfg.Bind("ProbeNoise", "EnableVerboseUnitSpawnProbe", false,
@@ -1244,10 +1249,12 @@ namespace SULFURTogether.Config
                 "Log detailed per-room / per-unit / per-special diff lines. Verbose — disable once the divergence cause is understood.");
             QuarantineClientOnlyManifestEnemies = new Fixed<bool>(true);
 
-            // Phase 5.3-F ClientHit visual — functional, hardcoded (Fixed). (LevelGenTrace below is diagnostic, kept.)
+            // Phase 5.3-F ClientHit visual — functional, hardcoded (Fixed).
             EnableClientHitVisual = new Fixed<bool>(true);
-            EnableLevelGenTrace = cfg.Bind("LevelManifest", "EnableLevelGenTrace", true,
-                "Phase 5.3-F: Hook LevelGeneration nodes (FinalizeConnection / Connector.FinalizeSpawn / AddExtraRoomsNode) to trace the real generation flow and locate the first host/client divergence. Discovery-first: logs real method signatures, never guesses.");
+            // PG-1: the MakerGraphContext.ResetContext hook under this switch is the generation-finalize point (run-state
+            // snapshot, forced-seed release, host transition guard end), so it is functional. The trace lines stay
+            // behind LogLevelGenTrace.
+            EnableLevelGenTrace = new Fixed<bool>(true);
             LogLevelGenTrace = cfg.Bind("LevelManifest", "LogLevelGenTrace", true,
                 "Log per-connector / per-room LevelGeneration trace lines. Verbose during generation — disable once the divergence cause is understood.");
 

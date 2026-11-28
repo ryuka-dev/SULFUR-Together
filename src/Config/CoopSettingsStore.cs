@@ -150,6 +150,10 @@ namespace SULFURTogether.Config
             // client could never auto-follow ("进不去"). Removed from the .cfg so a stale/off value can't break
             // joining; still toggleable in-game via HostLinkToggleKey.
             "HostLinkedByDefault",
+            // PG-1: probe switches that gated whole patch groups with functional co-op code in them (load gate,
+            // transition guards, downed system, client enemy puppets, seed report, generation finalize). Hardcoded on.
+            "EnableReverseProbe", "EnablePlayerProbe", "EnableUnitProbe", "EnableNpcProbe", "EnableLevelProbe",
+            "EnableLevelGenTrace",
         };
 
         private readonly string _jsonPath;
