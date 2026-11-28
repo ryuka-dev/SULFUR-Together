@@ -165,6 +165,49 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { NetLogger.Warn($"[PlayerLife] Standing up after the session ended failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
+        /// <summary>
+        /// DR-10: a client left the host's session (called after its session was removed). The all-down check ran
+        /// only when someone went down or died, never when a player left, so with the only player still up gone the
+        /// rest stayed downed for good (the rescue timeout is infinite). The check runs again here over the players
+        /// that remain, and the host alone counts as everyone: a downed host whose last teammate left dies by the
+        /// game's own rules, as a host with no teammate does when it goes down. A rescue the leaving player was
+        /// giving or receiving is cancelled, since its last known position would otherwise keep it valid.
+        /// </summary>
+        public static void OnPeerLeftSession(string peerId)
+        {
+            if (!IsEnabled()) return;
+            if (NetConfig.GetMode() != NetMode.Host) return;
+            if (string.IsNullOrWhiteSpace(peerId)) return;
+
+            try
+            {
+                _rescueTickScratch.Clear();
+                foreach (var pair in _hostActiveRescues)
+                    if (pair.Value.RescuerPeerId == peerId || pair.Value.TargetPeerId == peerId)
+                        _rescueTickScratch.Add(pair.Key);
+                foreach (string target in _rescueTickScratch)
+                    if (_hostActiveRescues.TryGetValue(target, out var record))
+                        CancelHostActiveRescue(record, "player left the session");
+                _rescueTickScratch.Clear();
+
+                PeerStates.Remove(peerId);
+
+                var remaining = NetGameplaySyncBridge.GetKnownPlayerLifePeerIds().Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().ToList();
+                if (remaining.Count <= 1)
+                {
+                    if (_localDowned && !_localNativeDeathCommitted)
+                    {
+                        NetLogger.Info($"[PlayerLife] The last teammate left while the host was downed; committing native death. left={peerId}");
+                        CommitLocalNativeDeath("last teammate left while downed");
+                    }
+                    return;
+                }
+
+                CheckAllDownedOnHost("player left: " + peerId);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[PlayerLife] All-down check after {peerId} left failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
         public static void ClearLevelScoped(string source)
         {
             if (_localControlLocksApplied)

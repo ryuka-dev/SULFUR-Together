@@ -6390,6 +6390,7 @@ namespace SULFURTogether.Networking
                     _sessions.Remove(peerId);
                     CoopDevAuthority.HostPeerLeft(peerId); // DEV-1: recompute (may fail-closed dev off + toast)
                     Vote.CoopVoteManager.HostOnMembershipChanged(Now()); // VOTE-1: void any live vote
+                    Gameplay.NetPlayerLifeManager.OnPeerLeftSession(peerId); // DR-10: the rest may now all be down
                 }
                 else
                     _sessions.MarkDisconnected(peerId);
