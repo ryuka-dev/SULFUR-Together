@@ -154,6 +154,8 @@ namespace SULFURTogether.Config
             // transition guards, downed system, client enemy puppets, seed report, generation finalize). Hardcoded on.
             "EnableReverseProbe", "EnablePlayerProbe", "EnableUnitProbe", "EnableNpcProbe", "EnableLevelProbe",
             "EnableLevelGenTrace",
+            // PG-1b: the gameplay entity probe switch gates enemy snapshots, roster, manifest and hit settlement.
+            "EnableGameplayEntityProbe", "RequireStableSceneAndSeedForGameplayProbe",
         };
 
         private readonly string _jsonPath;

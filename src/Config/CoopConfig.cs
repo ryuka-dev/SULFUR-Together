@@ -359,12 +359,12 @@ namespace SULFURTogether.Config
         public Fixed<float>        RemotePlayerSoftCollisionPushSpeed { get; }
 
         // ----- Phase 4.0 gameplay entity probe only -----
-        public ConfigEntry<bool>   EnableGameplayEntityProbe { get; }
+        public Fixed<bool>         EnableGameplayEntityProbe { get; } // functional: always on (PG-1b)
         public ConfigEntry<float>  GameplayEntityProbeSummaryIntervalSeconds { get; }
         public ConfigEntry<bool>   LogGameplayEntitySpawn { get; }
         public ConfigEntry<bool>   LogGameplayEntityDamage { get; }
         public ConfigEntry<bool>   LogGameplayEntityDeath { get; }
-        public ConfigEntry<bool>   RequireStableSceneAndSeedForGameplayProbe { get; }
+        public Fixed<bool>         RequireStableSceneAndSeedForGameplayProbe { get; } // functional: always on (PG-1b)
 
         // ----- Phase 4.0-B host enemy death event mirror experiment ----- (functional: always on, release-hardcoded; Log* kept)
         public Fixed<bool>         EnableHostEnemyDeathEventMirror { get; }
@@ -1056,9 +1056,11 @@ namespace SULFURTogether.Config
             RemotePlayerSoftCollisionRadius = new Fixed<float>(0.8f);
             RemotePlayerSoftCollisionPushSpeed = new Fixed<float>(0.5f);
 
-            // Phase 4.0-A gameplay entity probe. Observation/logging only; no gameplay or network changes.
-            EnableGameplayEntityProbe = cfg.Bind("NetworkGameplayProbe", "EnableGameplayEntityProbe", true,
-                "Enable local-only structured gameplay entity probe logs. This never syncs or changes gameplay.");
+            // Phase 4.0-A gameplay entity probe. It started as observation only, but NetGameplayProbeManager.IsEnabled()
+            // now also gates the host enemy snapshots, the world roster and level manifest, host NPC health sync and
+            // the settlement of client hits on ordinary enemies. PG-1b: hardcoded on, retired from the .cfg; the
+            // entity log lines stay behind LogGameplayEntitySpawn / Damage / Death.
+            EnableGameplayEntityProbe = new Fixed<bool>(true);
             GameplayEntityProbeSummaryIntervalSeconds = cfg.Bind("NetworkGameplayProbe", "GameplayEntityProbeSummaryIntervalSeconds", 10f,
                 "How often (seconds) to emit gameplay probe summaries.");
             LogGameplayEntitySpawn = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntitySpawn", true,
@@ -1067,8 +1069,8 @@ namespace SULFURTogether.Config
                 "Log individual damage events for tracked gameplay entities. Very noisy; keep false for first tests.");
             LogGameplayEntityDeath = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntityDeath", true,
                 "Log death events for tracked gameplay entities.");
-            RequireStableSceneAndSeedForGameplayProbe = cfg.Bind("NetworkGameplayProbe", "RequireStableSceneAndSeedForGameplayProbe", true,
-                "Delay per-entity gameplay probe logs until local chapter/level and levelSeed are known. Events are observed locally only and late-logged when context becomes available.");
+            // PG-1b: also decides when the enemy state mirror may take control of a client puppet, so it is not a log option.
+            RequireStableSceneAndSeedForGameplayProbe = new Fixed<bool>(true);
 
             // Phase 4.0-B enemy death event mirror. Network log/matching only by default; no gameplay mutation.
             // Phase 4.0-B enemy death event mirror — functional, always on (release-hardcoded); only Log* stays in cfg.
