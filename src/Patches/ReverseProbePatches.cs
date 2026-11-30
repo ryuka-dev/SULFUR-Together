@@ -337,6 +337,47 @@ namespace SULFURTogether.Patches
         private static bool GM_GoToLevel_Pre(object __instance, object chapterSO,
             int levelIndex, object loadingMode, string spawnIdentifier)
         {
+            // HTG-DupGoTo: the GoToLevel twin of the duplicate-CompleteLevel block in GM_CompleteLevel_Pre. A client
+            // relay leads the host into the next chapter (hub -> Caves) through GoToLevel, and SwitchLevelRoutine
+            // keeps the host's player alive and in Playing state for its first 0.5 s of fade. If the host player
+            // walks into the same exit in that window, a second GoToLevel starts a second SwitchLevelRoutine and the
+            // level is generated twice with two seeds. Drop it while that local transition is in flight
+            // (NetLocalTransition, set only once SwitchLevelRoutine really started, so a guard that latched for a
+            // transition that never began cannot eat the host's exits). Menu and Death loads pass: a Death load is
+            // the host's respawn (GoToChurchHub(Death) after PlayerDiedRoutine destroyed the player). A host-driven
+            // follow runs under the load gate's reentry and passes too. OnCompleteLevelRoutine starts
+            // SwitchLevelRoutine directly, so the host's own level advance never reaches this block.
+            try
+            {
+                if (NetClientLoadGate.CurrentMode == NetMode.Host && NetLocalTransition.InFlight
+                    && !NetClientLoadGate.IsHostDrivenLoadInProgress)
+                {
+                    string lmName = loadingMode?.ToString() ?? "";
+                    if (lmName.IndexOf("menu", StringComparison.OrdinalIgnoreCase) < 0
+                        && lmName.IndexOf("death", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        Log.Info($"[HostTransitionGuard] blocked duplicate GoToLevel (transition in flight) chapter={chapterSO} level={levelIndex} mode={lmName}");
+                        return false;
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Error($"[HostTransitionGuard] duplicate GoToLevel check failed: {ex.Message}"); }
+
+            // CL-StaleExit: same window on a client (e.g. the hub's exit while it follows the host out of the hub).
+            // Death and menu loads are not exits and keep their own handling.
+            try
+            {
+                string lmName = loadingMode?.ToString() ?? "";
+                if (lmName.IndexOf("death", StringComparison.OrdinalIgnoreCase) < 0
+                    && lmName.IndexOf("menu", StringComparison.OrdinalIgnoreCase) < 0
+                    && NetClientLoadGate.ShouldDropStaleExitTransition(out string staleReason))
+                {
+                    Log.Info($"[ClientLoadGate] dropped GoToLevel from the level being left chapter={chapterSO} level={levelIndex} mode={lmName} ({staleReason})");
+                    return false;
+                }
+            }
+            catch (Exception ex) { Log.Error($"[ClientLoadGate] stale-exit GoToLevel check failed: {ex.Message}"); }
+
             try
             {
                 string chapterForGate = chapterSO?.ToString() ?? "<unknown>";
@@ -377,7 +418,8 @@ namespace SULFURTogether.Patches
                 string loadingModeName = loadingMode?.ToString() ?? "";
                 string spawn = spawnIdentifier ?? "";
 
-                // NOTE: ChurchHub (the in-game hub / safe zone) ALWAYS loads with loadingMode=Menu, so "menu" is
+                // NOTE: ChurchHub (the in-game hub / safe zone) usually loads with loadingMode=Menu (a level exit,
+                // the end of the game and Endless use Normal, a death uses Death), so "menu" is
                 // NOT a main-menu signal — the 联机状态 reset on save re-entry is hooked on GoToMainMenu instead
                 // (which loads the separate MainMenu.unity scene). Keying it here wrongly unlinked the client on
                 // every hub follow.
@@ -519,6 +561,19 @@ namespace SULFURTogether.Patches
             }
             catch (Exception ex) { Log.Error($"[HostTransitionGuard] duplicate CompleteLevel check failed: {ex.Message}"); }
 
+            // CL-StaleExit: the client-side twin. A client already loading the next level (here: following the host)
+            // whose player walks into the old level's exit during the fade would relay a second advance. The load in
+            // flight already takes it there, so the duplicate is dropped.
+            try
+            {
+                if (NetClientLoadGate.ShouldDropStaleExitTransition(out string staleReason))
+                {
+                    Log.Info($"[ClientLoadGate] dropped CompleteLevel from the level being left ({staleReason})");
+                    return false;
+                }
+            }
+            catch (Exception ex) { Log.Error($"[ClientLoadGate] stale-exit CompleteLevel check failed: {ex.Message}"); }
+
             // Phase 5.6-LK-P2 (Type B): the host's OWN CompleteLevel starts an authoritative transition. Latch it
             // at the earliest point (the Cinematic window) so a client relay arriving mid-completion is deferred
             // instead of triggering a second generation of the same level.
@@ -530,11 +585,18 @@ namespace SULFURTogether.Patches
                 if (TryComputeNextLevelTarget(__instance, out string chapter, out int level))
                 {
                     object gm = __instance;
-                    if (NetClientLoadGate.TryBeginClientLevelCompleteRelay(chapter, level, () => InvokeNativeCompleteLevel(gm), out string reason))
+                    if (NetClientLoadGate.TryBeginClientLevelCompleteRelay(chapter, level, () => InvokeNativeCompleteLevel(gm), out string reason, out bool alreadyPending))
                     {
                         NetLoadingFade.Show();
                         Log.Info($"[ClientLoadGate] CompleteLevel intercepted -> host lead requested target={chapter}:{level} ({reason})");
                         return false; // block local advance; the host leads and the gated client follows
+                    }
+                    else if (alreadyPending)
+                    {
+                        // CL-BusyExit: a second exit while the gate already waits for the host to lead the first one.
+                        // Running it locally generated a level of the client's own.
+                        Log.Info($"[ClientLoadGate] dropped CompleteLevel: a transition is already pending target={chapter}:{level} ({reason})");
+                        return false;
                     }
                     else
                     {

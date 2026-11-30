@@ -196,6 +196,30 @@ namespace SULFURTogether.Networking
         /// <summary>Phase 5.6-LK: the gate's current net mode (so patches can tell client from host).</summary>
         public static NetMode CurrentMode { get { lock (_lock) return _mode; } }
 
+        // ---- CL-StaleExit: the old level's exits while a local transition is already running ----
+
+        /// <summary>
+        /// CL-StaleExit: true when a player-triggered CompleteLevel / GoToLevel on a linked client arrives while a
+        /// local transition is already in flight (<see cref="NetLocalTransition.InFlight"/>). SwitchLevelRoutine keeps
+        /// the old level's player alive and Playing for its first 0.5 s of fade, so it can still walk into an exit.
+        /// Before this, the gate went back to Idle as soon as a host-driven follow had started GoToLevel, so that
+        /// exit armed a second relay and the host could lead a second load of the level everyone was entering.
+        /// Host-driven loads and the gate's own fallbacks run under reentry and are never dropped.
+        /// </summary>
+        public static bool ShouldDropStaleExitTransition(out string reason)
+        {
+            reason = "";
+            lock (_lock)
+            {
+                if (_reentry) return false;
+                if (_mode != NetMode.Client) return false;
+            }
+            if (!NetLinkState.ClientLinked) return false;
+            if (!NetLocalTransition.InFlight) return false;
+            reason = "a local level transition is already in flight";
+            return true;
+        }
+
         // ---- the GoToLevel prefix decision ----
 
         public static bool ShouldInterceptGoToLevel(string chapter, int levelIndex, string loadingMode, string spawn, System.Action? localFallback = null)
@@ -319,9 +343,13 @@ namespace SULFURTogether.Networking
         /// if the host never leads (timeout) — the one-shot NextLevelTrigger is already consumed, so we must not
         /// leave the player stuck.
         /// </summary>
-        public static bool TryBeginClientLevelCompleteRelay(string chapter, int level, System.Action localFallback, out string reason)
+        /// <param name="alreadyPending">CL-BusyExit: true when the gate is already waiting on (or driving) a
+        /// transition. The caller drops such a CompleteLevel instead of running it locally: it is a second exit
+        /// while the first is still being led by the host, and a local advance would generate a level of its own.</param>
+        public static bool TryBeginClientLevelCompleteRelay(string chapter, int level, System.Action localFallback, out string reason, out bool alreadyPending)
         {
             reason = "";
+            alreadyPending = false;
             lock (_lock)
             {
                 if (_reentry) { reason = "reentry"; return false; }
@@ -333,7 +361,7 @@ namespace SULFURTogether.Networking
                 if (!allow) { reason = "disabled"; return false; }
                 if (!relay) { reason = "relay-disabled"; return false; }              // no transport to notify host
                 if (!NetLinkState.ClientLinked) { reason = "not-linked"; return false; } // Phase 5.6-LK: 联机状态 off
-                if (_state != State.Idle) { reason = "gate-busy-" + _state; return false; }
+                if (_state != State.Idle) { reason = "gate-busy-" + _state; alreadyPending = true; return false; }
 
                 // Phase 5.6-LK-P2 (Type A): relay the next level whatever its kind (the normal in-run advance is
                 // combat; end-of-act overflow is the ChurchHub safe zone — both should pull everyone together).

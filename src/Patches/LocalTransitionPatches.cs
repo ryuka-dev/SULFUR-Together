@@ -9,8 +9,8 @@ namespace SULFURTogether.Patches
 {
     /// <summary>
     /// JF-1: feeds <see cref="NetLocalTransition"/> from the game's own transition calls. Functional, not diagnostic:
-    /// a client defers host-driven follows on it, so these patches stay out of the ReverseProbe set (whose patches
-    /// sit behind probe switches) and only observe — they never change an argument or skip the original.
+    /// a client defers host-driven follows on it and both ends drop a duplicate exit while it is set (CL-StaleExit,
+    /// HTG-DupGoTo). These patches only observe — they never change an argument or skip the original.
     /// <para>The start is <c>SwitchLevelRoutine</c>, not <c>GoToLevel</c> or <c>CompleteLevel</c>: other prefixes skip
     /// those on a client (the load gate hands a client's own transitions to the host), and a skipped call must not
     /// look like a transition. <c>SwitchLevelRoutine</c> is only called when one really starts, and the postfix
