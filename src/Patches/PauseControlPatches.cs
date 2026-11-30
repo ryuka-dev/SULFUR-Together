@@ -82,6 +82,47 @@ namespace SULFURTogether.Patches
             }
 
             ApplyDevToolsAiPatches(harmony);
+            ApplyKinematicMoverPatch(harmony);
+        }
+
+        // ----------------------------------------------------------------- LOG-2: walker on a kinematic body
+
+        // With F3 open the player's Rigidbody is kinematic. Solo, the game is paused then and FixedUpdate does not run;
+        // in co-op the world keeps running (above), so CMF.AdvancedWalkerController.FixedUpdate keeps calling
+        // Mover.SetVelocity, and Unity logs "Setting linear velocity of a kinematic body is not supported." on every
+        // physics step (about 50 lines a second, thousands in a session with F3 open). A velocity written to a
+        // kinematic body has no effect, so skipping the write changes nothing but the log.
+        private static AccessTools.FieldRef<object, Rigidbody>? _moverRig; // compiled accessor: runs every physics step
+
+        private static void ApplyKinematicMoverPatch(Harmony harmony)
+        {
+            try
+            {
+                var mover = AccessTools.TypeByName("CMF.Mover");
+                var setVelocity = mover == null ? null : AccessTools.Method(mover, "SetVelocity", new[] { typeof(Vector3) });
+                var rigField = mover == null ? null : AccessTools.Field(mover, "rig");
+                if (setVelocity == null || rigField == null || rigField.FieldType != typeof(Rigidbody))
+                {
+                    Plugin.Log.Warn("[PauseControl] CMF.Mover.SetVelocity / rig not found — kinematic velocity writes not skipped");
+                    return;
+                }
+                _moverRig = AccessTools.FieldRefAccess<Rigidbody>(mover, "rig");
+                harmony.Patch(setVelocity, prefix: new HarmonyMethod(
+                    typeof(PauseControlPatches).GetMethod(nameof(Mover_SetVelocity_Pre), BindingFlags.Static | BindingFlags.NonPublic)));
+                Plugin.Log.Info("[PauseControl] Patched CMF.Mover.SetVelocity (skip writes to a kinematic body)");
+            }
+            catch (Exception ex) { Plugin.Log.Warn($"[PauseControl] Mover.SetVelocity patch failed: {ex.Message}"); }
+        }
+
+        private static bool Mover_SetVelocity_Pre(object __instance)
+        {
+            try
+            {
+                if (_moverRig == null) return true;
+                var rb = _moverRig(__instance);
+                return !(rb != null && rb.isKinematic);
+            }
+            catch { return true; }
         }
 
         // ----------------------------------------------------------------- NP-4: F3 dev tools freeze every enemy
