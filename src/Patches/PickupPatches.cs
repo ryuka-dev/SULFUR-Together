@@ -73,6 +73,7 @@ namespace SULFURTogether.Patches
         private static bool ExecutePickup_Pre(Pickup pickup, ref bool __result)
         {
             if (!Plugin.Cfg.EnableWorldItemDropSync.Value) return true;
+            if (WorldPickupManager.IsExecutingGrantedTake(pickup)) return true; // WID-5: the host already granted this take
             if (WorldPickupManager.TryBeginTake(pickup))
             {
                 __result = false; // vanilla "didn't pick up" — leave it in the world until the host resolves the take

@@ -29,6 +29,11 @@ the fields that actually round-trip on re-pickup (`InventoryItem.Setup`): `ItemI
 `Durability`+`Experience` survive `ItemStats.LoadAttributesFromData`; everything else is rebuilt from
 attachments/enchantments/caliber. Plus the world `Position` and scene context for gating.
 
+WID-4 adds `InventoryData.identifier`, verbatim (codec v2, at most 32,768 characters; an over-long one is sent
+empty with a warning on the dropping peer, and a packet carrying one is refused). The game reads it only for a legacy
+save whose item id is missing, so on a live item it is free text that mods use to keep state with the item; the More
+RPG mod stores an item's whole roll there. Without it every dropped item reached the other players without its roll.
+
 ## Flow
 
 ```
@@ -39,9 +44,15 @@ Receivers:      WorldPickupSpawn → MatchesScene? → [_applyingMirror] SpawnPi
 Any peer takes: ExecutePickup(synced) → [prefix] TryBeginTake → BLOCK vanilla
                   ├ host:   HostGrant(self)                → broadcast WorldPickupRemoved + enqueue local removal
                   └ client: WorldPickupTakeRequest → host  → HostGrant(client) → broadcast WorldPickupRemoved
-Removed:        every peer enqueues; next NetService Tick → taker AddItem(data) + RemoveInteractable+RemovePickup;
+Removed:        every peer enqueues; next NetService Tick → taker runs vanilla ExecutePickup on its own copy
+                  (WID-5; the prefix lets that one call through) + RemoveInteractable;
                   non-takers just remove. (Deferred to Tick so it never mutates InteractionManager lists mid-Update.)
 ```
+
+WID-5: the taker used to add the item with a bare `ItemGrid.AddItem(data)`. `ExecutePickup` is the call a pickup
+commits in, and mods key off it: the More RPG mod hands a world pickup's roll to the new item only while
+`ExecutePickup` runs, so with shared loot every taken item got a third, unseen roll. If the method cannot be found the
+taker falls back to `AddItem`. A full bag still loses the item, as before.
 
 `MatchesScene` (chapter|level|seed) gates cross-level spawns; `_deadKeys` drops out-of-order spawns for an
 already-taken pickup; registry cleared on `GoToLevel`/`ClearLevel` (alongside the Breakable registry).

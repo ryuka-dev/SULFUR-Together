@@ -8,13 +8,15 @@ namespace SULFURTogether.Networking.Gameplay
     internal static class NetWorldPickupCodec
     {
         private const byte Version       = 1;
+        /// <summary>v2 (WID-4) appends <see cref="NetWorldPickupSpawn.Identifier"/> to the data block.</summary>
+        private const byte SpawnVersion  = 2;
         private const int  MaxList       = 32; // sanity bound for attachment/enchantment/attribute lists
 
         // ---------------------------------------------------------------- Spawn
 
         public static void WriteSpawn(NetDataWriter w, NetWorldPickupSpawn m)
         {
-            w.Put(Version);
+            w.Put(SpawnVersion);
             w.Put(m.OwnerPeerId ?? "");
             w.Put(m.Seq);
 
@@ -43,6 +45,9 @@ namespace SULFURTogether.Networking.Gameplay
                 if (n > MaxList) n = MaxList;
                 w.Put((byte)n);
                 for (int i = 0; i < n; i++) { w.Put(ids[i]); w.Put(vals[i]); }
+
+                string identifier = m.Identifier ?? "";
+                w.Put(identifier.Length <= NetWorldPickupSpawn.MaxIdentifierLength ? identifier : "");
             }
 
             w.Put(m.SentAt);
@@ -53,7 +58,7 @@ namespace SULFURTogether.Networking.Gameplay
             m = new NetWorldPickupSpawn();
             try
             {
-                if (r.GetByte() != Version) return false;
+                if (r.GetByte() != SpawnVersion) return false;
                 m.OwnerPeerId = r.GetString();
                 m.Seq = r.GetUShort();
 
@@ -84,6 +89,12 @@ namespace SULFURTogether.Networking.Gameplay
                     for (int i = 0; i < n; i++) { ids[i] = r.GetUShort(); vals[i] = r.GetFloat(); }
                     m.AttrIds = ids;
                     m.AttrValues = vals;
+
+                    // Refused rather than blanked when over-long: a blank identifier would silently strip whatever
+                    // the dropping peer's item carried, which is the defect this field exists to fix.
+                    string identifier = r.GetString();
+                    if (identifier == null || identifier.Length > NetWorldPickupSpawn.MaxIdentifierLength) return false;
+                    m.Identifier = identifier;
                 }
 
                 m.SentAt = r.GetFloat();

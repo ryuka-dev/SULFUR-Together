@@ -55,6 +55,14 @@ namespace SULFURTogether.Networking.Gameplay
         // ItemStats.LoadAttributesFromData; everything else is rebuilt from attachments/enchantments/caliber).
         public ushort[] AttrIds        { get; set; } = System.Array.Empty<ushort>();   // ItemAttributes enum
         public float[]  AttrValues     { get; set; } = System.Array.Empty<float>();    // CharacterStat.BaseValue
+        /// <summary>WID-4: <c>InventoryData.identifier</c>, verbatim. The game only reads it for a legacy save whose item
+        /// id is missing, so on a live item it is free text that mods use to keep per-item state with the item (the
+        /// More RPG mod stores an item's whole roll there). Not carrying it rebuilt every dropped item without it.</summary>
+        public string   Identifier     { get; set; } = "";
+
+        /// <summary>Upper bound on <see cref="Identifier"/>. Generous next to what a mod stores per item, and well inside
+        /// what one string on the wire can hold.</summary>
+        public const int MaxIdentifierLength = 32768;
 
         public float SentAt { get; set; }
 

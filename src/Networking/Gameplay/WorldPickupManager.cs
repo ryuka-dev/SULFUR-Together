@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.CharacterStats;
@@ -316,17 +317,100 @@ namespace SULFURTogether.Networking.Gameplay
 
             if (iAmTaker && e != null && e.ItemSO != null)
             {
-                ItemGrid grid = StaticInstance<UIManager>.Instance != null
-                    ? StaticInstance<UIManager>.Instance.PlayerBackpackGrid : null;
-                bool ok = grid != null && grid.AddItem(e.ItemSO, true, true, e.Data);
-                if (!ok)
+                if (TryExecuteGrantedTake(p, out bool received))
+                {
+                    if (received)
+                    {
+                        // Vanilla already took it out of the world (RemovePickup); what its callers do next is drop it
+                        // from the interaction lists, which is all that is left here.
+                        RemoveFromInteractionLists(p);
+                        UnregisterPickup(p);
+                        if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                            NetLogger.Info($"[WorldPickup] taker received '{e.ItemSO.name}' (key={key})");
+                        return;
+                    }
                     NetLogger.Warn($"[WorldPickup] taker bag full — item '{e.ItemSO.name}' lost (key={key})");
-                else if (Plugin.Cfg.LogWorldItemDropSync.Value)
-                    NetLogger.Info($"[WorldPickup] taker received '{e.ItemSO.name}' (key={key})");
+                    if (!p.gameObject.activeSelf)
+                    {
+                        // ExecutePickup threw after vanilla had already returned the pickup to the pool; returning it
+                        // again would hand the pool the same instance twice.
+                        RemoveFromInteractionLists(p);
+                        UnregisterPickup(p);
+                        return;
+                    }
+                }
+                else
+                {
+                    ItemGrid grid = StaticInstance<UIManager>.Instance != null
+                        ? StaticInstance<UIManager>.Instance.PlayerBackpackGrid : null;
+                    bool ok = grid != null && grid.AddItem(e.ItemSO, true, true, e.Data);
+                    if (!ok)
+                        NetLogger.Warn($"[WorldPickup] taker bag full — item '{e.ItemSO.name}' lost (key={key})");
+                    else if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                        NetLogger.Info($"[WorldPickup] taker received '{e.ItemSO.name}' (key={key})");
+                }
             }
 
             RemoveWorldPickup(p);
             UnregisterPickup(p);
+        }
+
+        // WID-5: the winner of a take receives the item through the game's own InteractionManager.ExecutePickup on its
+        // local copy of the pickup, not a bare ItemGrid.AddItem. ExecutePickup is the event a pickup actually commits
+        // in, so anything that keys off it sees an ordinary pickup. The More RPG mod is the case that showed it: it
+        // remembers which roll a world pickup carries and hands that roll to the new item only while ExecutePickup is
+        // running; a bare AddItem made it roll a third, unseen set of stats for every shared-loot pickup.
+        private static MethodInfo? _executePickup;  // InteractionManager.ExecutePickup(Pickup) : bool (private)
+        private static bool _executePickupResolved;
+        private static Pickup? _grantedTake;        // the pickup whose vanilla ExecutePickup the prefix must let through
+
+        /// <summary>True while the granted take of this pickup is running its vanilla ExecutePickup — the
+        /// ExecutePickup prefix must not route it back into arbitration.</summary>
+        internal static bool IsExecutingGrantedTake(Pickup p) => p != null && ReferenceEquals(p, _grantedTake);
+
+        /// <summary>Run vanilla ExecutePickup for a take the host granted to this peer.</summary>
+        /// <param name="received">Its result: true when the item went into the bag (and vanilla removed the pickup).
+        /// </param>
+        /// <returns>False when ExecutePickup could not be invoked at all; the caller falls back to AddItem.</returns>
+        private static bool TryExecuteGrantedTake(Pickup p, out bool received)
+        {
+            received = false;
+            var im = StaticInstance<InteractionManager>.Instance;
+            if (im == null) return false;
+            if (!_executePickupResolved)
+            {
+                _executePickupResolved = true;
+                _executePickup = HarmonyLib.AccessTools.Method(typeof(InteractionManager), "ExecutePickup", new[] { typeof(Pickup) });
+                if (_executePickup == null)
+                    NetLogger.Warn("[WorldPickup] InteractionManager.ExecutePickup(Pickup) not found; a taker receives the item through AddItem");
+            }
+            if (_executePickup == null) return false;
+
+            _grantedTake = p;
+            try
+            {
+                received = _executePickup.Invoke(im, new object[] { p }) is bool b && b;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Thrown from inside the game's pickup. Whether the item reached the bag is unknown, so do not add it
+                // a second time; report it as not received, which removes the pickup like a full bag does.
+                Exception inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                NetLogger.Warn($"[WorldPickup] granted take threw in ExecutePickup: {inner.GetType().Name}: {inner.Message}");
+                return true;
+            }
+            finally { _grantedTake = null; }
+        }
+
+        private static void RemoveFromInteractionLists(Pickup? p)
+        {
+            try
+            {
+                var im = StaticInstance<InteractionManager>.Instance;
+                if (im != null && p != null) im.RemoveInteractable(p);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[WorldPickup] remove-from-lists failed: {ex.Message}"); }
         }
 
         // ----------------------------------------------------------------- rest-position sync (WID-2)
@@ -683,6 +767,15 @@ namespace SULFURTogether.Networking.Gameplay
                     msg.AttrIds = ids.ToArray();
                     msg.AttrValues = vals.ToArray();
                 }
+
+                string identifier = d.identifier ?? "";
+                if (identifier.Length > NetWorldPickupSpawn.MaxIdentifierLength)
+                {
+                    NetLogger.Warn($"[WorldPickup] key={owner}#{seq} item={p.ItemSO.name}: identifier is {identifier.Length} chars, " +
+                                   $"over {NetWorldPickupSpawn.MaxIdentifierLength}; other players get the item without it");
+                    identifier = "";
+                }
+                msg.Identifier = identifier;
             }
             return msg;
         }
@@ -699,8 +792,11 @@ namespace SULFURTogether.Networking.Gameplay
             var coll = new ItemAttributeCollectionData { itemAttributes = attrData };
 
             int xs = item.inventorySize.x, ys = item.inventorySize.y;
-            return new InventoryData(new ItemId(m.ItemId), 0, 0, m.Quantity, m.CurrentAmmo,
+            var data = new InventoryData(new ItemId(m.ItemId), 0, 0, m.Quantity, m.CurrentAmmo,
                 (CaliberTypes)m.CaliberId, coll, attachIds, enchIds, 0, xs, ys, m.Rotated);
+            // Set before the pickup is spawned from it: a mod reading the identifier does so when the pickup is set up.
+            data.identifier = string.IsNullOrEmpty(m.Identifier) ? null : m.Identifier;
+            return data;
         }
 
         private static ushort[] ToValues(ItemId[] ids)

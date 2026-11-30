@@ -52,7 +52,8 @@ namespace SULFURTogether.Networking
         //     cannot be compared, and item ids are only exchanged with an end that was.
         // 46: ED-3 — PlayerLifeState ends with HitKind, AttackOrigin, AttackerSpawnIndex and Radius (a forwarded hit can
         //     be parried; an enemy explosion reaches a client as a HostExplosion event).
-        public const int    ProtocolVersion  = 46;
+        // 47: WID-4 — WorldPickupSpawn v2 ends its item data with InventoryData.identifier; wire shape must match.
+        public const int    ProtocolVersion  = 47;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
         /// thread at first use; the handshake is written and read from the main-thread network poll.</summary>
