@@ -4,7 +4,7 @@ Co-op multiplayer for [b]SULFUR[/b].
 
 [b]Language:[/b] [b]English[/b] · [url=#简体中文]简体中文[/url] · [url=#日本語]日本語[/url]
 
-> [b]Version 1.10.1.[/b] Built for [b]SULFUR 1.0.7[/b]; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
+> [b]Version 1.10.2.[/b] Built for [b]SULFUR 1.0.7[/b]; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
 
 [line]
 
@@ -445,6 +445,42 @@ SULFUR Together は他のMODを同期しません。他のMODが追加した内�
 これは非公式のファンメイドMODであり、Perfect Random や SULFUR 開発者と提携・承認されたものでは[b]ありません[/b]。SULFUR およびその素材は、それぞれの権利者に帰属します。
 
 [font=Arial Black][color=DarkOrange][size=5][b]Changelog[/b][/size][/color][/font]
+
+[color=RoyalBlue][b]1.10.2 — Three-player fixes, a quieter log[/b][/color]
+
+Fixes from a three-player group's reports, and a cleanup of the log file.
+
+[b]The network protocol hasn't changed, but players on 1.10.1 and 1.10.2 can't join each other, so update together.[/b]
+
+[b]Fixed:[/b]
+[list]
+[*][b]With three or more players, a client could die on the spot instead of going down[/b] when the host was already[/*]
+[/list]
+  down, even though another player was still up to revive them. Only the host decides when everyone is down now.
+[list]
+[*][b]Walking into the exit again while the screen was fading out could load the next level twice[/b], and players[/*]
+[/list]
+  ended up in different versions of the level. The second touch is ignored now, on the host and on clients. We
+  couldn't reproduce the exact timing on our own setup, so if it still happens, please report it.
+[list]
+[*][b]If the last player still standing left the session, everyone who was down stayed down for good.[/b] The host now[/*]
+[/list]
+  waits 15 seconds for them to reconnect, then the run ends as if everyone had gone down.
+[list]
+[*][b]Turning off some [color=#ffff00].cfg[/color] options broke co-op.[/b] Several entries that looked like debug switches[/*]
+[/list]
+  ([color=#ffff00]EnableReverseProbe[/color], [color=#ffff00]EnableGameplayEntityProbe[/color] and a few others) actually switched off parts of the co-op
+  sync. They're gone from the config file and always on.
+[list]
+[*][b]After reloading the current level from the F3 panel, the next exit could be ignored for up to 30 seconds.[/b][/*]
+[/list]
+[b]Changed:[/b]
+[list]
+[*][b]The log file is much quieter.[/b] Lines written for every hit, enemy or generation step are off unless you turn[/*]
+[/list]
+  them on in the [color=#ffff00].cfg[/color], and an existing install has them turned off once. Level changes, fights and downed players
+  are still logged, so the log is still useful in a bug report. The Unity log also no longer fills up with
+  "Setting linear velocity of a kinematic body" while the F3 panel is open in a session.
 
 [color=RoyalBlue][b]1.10.1 — Sapper mines and St. Lucia[/b][/color]
 

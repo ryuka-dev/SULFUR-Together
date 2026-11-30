@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.10.2 — Three-player fixes, a quieter log
+
+Fixes from a three-player group's reports, and a cleanup of the log file.
+
+**The network protocol hasn't changed, but players on 1.10.1 and 1.10.2 can't join each other, so update together.**
+
+**Fixed:**
+- **With three or more players, a client could die on the spot instead of going down** when the host was already
+  down, even though another player was still up to revive them. Only the host decides when everyone is down now.
+- **Walking into the exit again while the screen was fading out could load the next level twice**, and players
+  ended up in different versions of the level. The second touch is ignored now, on the host and on clients. We
+  couldn't reproduce the exact timing on our own setup, so if it still happens, please report it.
+- **If the last player still standing left the session, everyone who was down stayed down for good.** The host now
+  waits 15 seconds for them to reconnect, then the run ends as if everyone had gone down.
+- **Turning off some `.cfg` options broke co-op.** Several entries that looked like debug switches
+  (`EnableReverseProbe`, `EnableGameplayEntityProbe` and a few others) actually switched off parts of the co-op
+  sync. They're gone from the config file and always on.
+- **After reloading the current level from the F3 panel, the next exit could be ignored for up to 30 seconds.**
+
+**Changed:**
+- **The log file is much quieter.** Lines written for every hit, enemy or generation step are off unless you turn
+  them on in the `.cfg`, and an existing install has them turned off once. Level changes, fights and downed players
+  are still logged, so the log is still useful in a bug report. The Unity log also no longer fills up with
+  "Setting linear velocity of a kinematic body" while the F3 panel is open in a session.
+
 ## 1.10.1 — Sapper mines and St. Lucia
 
 Two fixes for clients, both from player reports.
