@@ -38,6 +38,7 @@ namespace SULFURTogether.Config
             public bool   enemyHealthBoost      = true;  // #26: non-boss enemies get more health in a session; host-authoritative
             public bool   enemyMutationBoost    = false; // #26: twice the level generator's mutation chance; host-authoritative
             public bool   teamMarksHintShown    = false; // #26: this install has shown the first-mark explanation (personal, never synced)
+            public int    logDefaultsRevision   = 0;     // LOG-1: which one-time log-default revision this install has had (CoopConfig)
         }
 
         // BepInEx keys that no longer exist as bound entries: the connection/UI settings that moved into this store,
@@ -220,12 +221,12 @@ namespace SULFURTogether.Config
 
         /// <summary>Physically delete the retired co-op keys from the <c>.cfg</c> (BepInEx keeps unbound keys as
         /// "orphaned entries" and writes them back otherwise). Call once after all binds. No-op when nothing matches.</summary>
-        public static void PruneRetiredCfgKeys(ConfigFile cfg)
+        public static int PruneRetiredCfgKeys(ConfigFile cfg)
         {
             try
             {
                 var orphans = GetOrphans(cfg);
-                if (orphans == null) return;
+                if (orphans == null) return 0;
 
                 var toRemove = new System.Collections.Generic.List<object>();
                 foreach (DictionaryEntry e in orphans)
@@ -233,15 +234,16 @@ namespace SULFURTogether.Config
                     if (Array.IndexOf(RetiredCfgKeys, KeyOf(e.Key)) >= 0)
                         toRemove.Add(e.Key);
                 }
-                if (toRemove.Count == 0) return;
+                if (toRemove.Count == 0) return 0;
 
                 foreach (var k in toRemove) orphans.Remove(k);
                 cfg.Save(); // rewrite the .cfg without the pruned keys
-                Plugin.Log?.Info($"[CoopSettings] pruned {toRemove.Count} retired co-op key(s) from the .cfg (moved to {ModInfo.GUID}.coop.json).");
+                return toRemove.Count; // logged by Plugin once its logger exists
             }
             catch (Exception e)
             {
                 Plugin.Log?.Warn($"[CoopSettings] prune failed: {e.Message}");
+                return 0;
             }
         }
 

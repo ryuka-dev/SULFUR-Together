@@ -88,7 +88,7 @@ namespace SULFURTogether.Patches
 
             // AC: mirror the native CryptUI bar to the client (host-localized label). Hook the singleton's UpdateInfo /
             // TurnOff — the single chokepoint for the crypt progress bar.
-            var cryptUi = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.CryptUI") ?? AccessTools.TypeByName("CryptUI");
+            var cryptUi = typeof(global::CryptUI); // LOG-1: global namespace in the Core assembly (was a warned guess)
             if (cryptUi != null)
             {
                 var update = AccessTools.Method(cryptUi, "UpdateInfo", new[] { typeof(string), typeof(bool) });

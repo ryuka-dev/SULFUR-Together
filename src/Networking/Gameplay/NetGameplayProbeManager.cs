@@ -2371,6 +2371,8 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static void MaybeLogSummary()
         {
+            // LOG-1: about 25 lines and a reflection audit of every puppet each interval; a diagnostic dump only.
+            if (!Plugin.Cfg.LogGameplayProbeSummary.Value) return;
             float interval = Plugin.Cfg.GameplayEntityProbeSummaryIntervalSeconds.Value;
             if (interval < 1f) interval = 1f;
 
@@ -2432,7 +2434,7 @@ namespace SULFURTogether.Networking.Gameplay
         {
             try
             {
-                if (!Plugin.Cfg.LogTeleportDiag.Value) return;
+                if (!Plugin.Cfg.LogEnemyPositionDiag.Value) return; // LOG-1: its own switch, no longer LogTeleportDiag
                 int idx = snapshot.SpawnIndex;
                 _enemyPosDiagLastAtByIdx.TryGetValue(idx, out float last);
                 if (now - last < 1.0f) return;
@@ -8183,7 +8185,8 @@ namespace SULFURTogether.Networking.Gameplay
                         if (bestMatch.SyncCategory == SyncCatUnknown && rec.SyncCategory != SyncCatUnknown)
                             bestMatch.SyncCategory = rec.SyncCategory;
 
-                        Plugin.Log.Info($"[WorldRoster] Bound hostIdx={rec.SpawnIndex} hostUnit={rec.UnitIdentifier} hostActor={rec.ActorName} → localIdx={bestMatch.SpawnIndex} localUnit={bestMatch.EntityId.UnitIdentifier} reason={matchReason}");
+                        if (Plugin.Cfg.LogLevelManifestDiff.Value) // LOG-1: one line per bound enemy
+                            Plugin.Log.Info($"[WorldRoster] Bound hostIdx={rec.SpawnIndex} hostUnit={rec.UnitIdentifier} hostActor={rec.ActorName} → localIdx={bestMatch.SpawnIndex} localUnit={bestMatch.EntityId.UnitIdentifier} reason={matchReason}");
 
                         // Drain pending HealthState if one was queued while binding was absent.
                         TryApplyPendingHealthState(rec.SpawnIndex, localKey);

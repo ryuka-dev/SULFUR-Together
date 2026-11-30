@@ -135,7 +135,7 @@ namespace SULFURTogether.Patches
             };
             foreach (var full in candidates)
             {
-                var t = AccessTools.TypeByName(full);
+                var t = GameTypeLookup.Find(full); // quiet: a wrong guess is expected here
                 if (t != null) return t;
             }
 

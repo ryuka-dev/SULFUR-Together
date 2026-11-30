@@ -300,13 +300,13 @@ namespace SULFURTogether.Patches
             {
                 ReverseProbeSummary.IncrementGmEvent();
                 ReverseProbeKnownObjects.RegisterNpc(ID(npc), F(npc));
-                Log.Info($"[GM] AddNpc >> {F(npc)}");
+                if (Cfg.EnableVerboseUnitSpawnProbe.Value) Log.Info($"[GM] AddNpc >> {F(npc)}"); // LOG-1: one per NPC
             }
             catch (Exception ex) { Log.Error($"[GM.AddNpc] {ex.Message}"); }
         }
         private static void GM_RemoveNpc_Pre(object __instance, object npc)
         {
-            try { ReverseProbeSummary.IncrementGmEvent(); Log.Info($"[GM] RemoveNpc << {F(npc)}"); }
+            try { ReverseProbeSummary.IncrementGmEvent(); if (Cfg.EnableVerboseUnitSpawnProbe.Value) Log.Info($"[GM] RemoveNpc << {F(npc)}"); }
             catch (Exception ex) { Log.Error($"[GM.RemoveNpc] {ex.Message}"); }
         }
         // AWAIT-1: log entering/leaving the press-to-continue window. Postfix so it reports the settled state.
@@ -816,7 +816,21 @@ namespace SULFURTogether.Patches
         }
         private static void Unit_SetUnitState_Pre(object __instance, object state)
         {
-            try { Log.Info($"[Unit] SetUnitState << inst={F(__instance)} state={state}"); }
+            try
+            {
+                // LOG-1: every breakable (planks, crates, barrels) is set Alive when a level loads, hundreds of lines a
+                // level. Same filter as Unit.Spawn: players and NPCs always, breakables and the rest on their switches.
+                string typeName = __instance?.GetType().Name ?? "null";
+                if (typeName.Contains("Breakable"))
+                {
+                    if (!Cfg.EnableBreakableSpawnProbe.Value) return;
+                }
+                else if (typeName != "Npc" && typeName != "Player" && !Cfg.EnableVerboseUnitSpawnProbe.Value)
+                {
+                    return;
+                }
+                Log.Info($"[Unit] SetUnitState << inst={F(__instance)} state={state}");
+            }
             catch (Exception ex) { Log.Error($"[Unit.SetUnitState] {ex.Message}"); }
         }
         private static int   _playerTpDiagCount;
@@ -2842,40 +2856,40 @@ namespace SULFURTogether.Patches
         // SpawnPlayerNode
         private static void SPNode_Execute_Pre(object __instance)
         {
-            try { ReverseProbeSummary.IncrementLevelGen(); Log.Info("[LevelGen] SpawnPlayerNode.Execute <<"); }
+            try { ReverseProbeSummary.IncrementLevelGen(); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SpawnPlayerNode.Execute <<"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnPlayerNode.Execute] {ex.Message}"); }
         }
         private static void SPNode_Execute_Post(object __instance)
         {
-            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SpawnPlayerNode.Execute"); Log.Info("[LevelGen] SpawnPlayerNode.Execute >>"); }
+            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SpawnPlayerNode.Execute"); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SpawnPlayerNode.Execute >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnPlayerNode.Execute Post] {ex.Message}"); }
         }
         private static void SPNode_SpawnPlayer_Pre(object __instance, object prefab, int playerIndex, Rect viewport)
         {
-            try { Log.Info($"[LevelGen] SpawnPlayer << playerIndex={playerIndex} viewport={viewport}"); }
+            try { if (Cfg.LogLevelGenTrace.Value) Log.Info($"[LevelGen] SpawnPlayer << playerIndex={playerIndex} viewport={viewport}"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnPlayer] {ex.Message}"); }
         }
         // SpawnPlayer returns void — no __result parameter
         private static void SPNode_SpawnPlayer_Post(object __instance)
         {
-            try { Log.Info("[LevelGen] SpawnPlayer >>"); }
+            try { if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SpawnPlayer >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnPlayer Post] {ex.Message}"); }
         }
 
         // SpawnEnemiesNode
         private static void SENode_Execute_Pre(object __instance)
         {
-            try { ReverseProbeSummary.IncrementLevelGen(); Log.Info("[LevelGen] SpawnEnemiesNode.Execute <<"); }
+            try { ReverseProbeSummary.IncrementLevelGen(); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SpawnEnemiesNode.Execute <<"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnEnemiesNode.Execute] {ex.Message}"); }
         }
         private static void SENode_Execute_Post(object __instance)
         {
-            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SpawnEnemiesNode.Execute"); Log.Info("[LevelGen] SpawnEnemiesNode.Execute >>"); }
+            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SpawnEnemiesNode.Execute"); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SpawnEnemiesNode.Execute >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SpawnEnemiesNode.Execute Post] {ex.Message}"); }
         }
         private static void SENode_CreateEnemy_Pre(object __instance, Transform unitRoot, Vector3 spawnPosition)
         {
-            try { Log.Info($"[LevelGen] CreateAndRegisterEnemy << pos={V(spawnPosition)}"); }
+            try { if (Cfg.LogLevelGenTrace.Value) Log.Info($"[LevelGen] CreateAndRegisterEnemy << pos={V(spawnPosition)}"); }
             catch (Exception ex) { Log.Error($"[LevelGen.CreateAndRegisterEnemy] {ex.Message}"); }
         }
         private static void SENode_CreateEnemy_Post(object __instance, object __result)
@@ -2883,7 +2897,7 @@ namespace SULFURTogether.Patches
             try
             {
                 NetGameplayProbeManager.ReportSpawn(__result, "SpawnEnemiesNode.CreateAndRegisterEnemy", GetUnitCategory(__result));
-                Log.Info($"[LevelGen] CreateAndRegisterEnemy >> {F(__result)}");
+                if (Cfg.LogLevelGenTrace.Value) Log.Info($"[LevelGen] CreateAndRegisterEnemy >> {F(__result)}");
             }
             catch (Exception ex) { Log.Error($"[LevelGen.CreateAndRegisterEnemy Post] {ex.Message}"); }
         }
@@ -2891,12 +2905,12 @@ namespace SULFURTogether.Patches
         // FinalizeAndMutateUnitsNode
         private static void FMNode_Execute_Pre(object __instance)
         {
-            try { ReverseProbeSummary.IncrementLevelGen(); Log.Info("[LevelGen] FinalizeAndMutateUnitsNode.Execute <<"); }
+            try { ReverseProbeSummary.IncrementLevelGen(); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] FinalizeAndMutateUnitsNode.Execute <<"); }
             catch (Exception ex) { Log.Error($"[LevelGen.FinalizeAndMutateUnitsNode.Execute] {ex.Message}"); }
         }
         private static void FMNode_Execute_Post(object __instance)
         {
-            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.FinalizeAndMutateUnitsNode.Execute"); Log.Info("[LevelGen] FinalizeAndMutateUnitsNode.Execute >>"); }
+            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.FinalizeAndMutateUnitsNode.Execute"); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] FinalizeAndMutateUnitsNode.Execute >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.FinalizeAndMutateUnitsNode.Execute Post] {ex.Message}"); }
         }
         private static void FMNode_RegSpawn_Pre(object __instance, object npc, object inRoom)
@@ -2904,25 +2918,25 @@ namespace SULFURTogether.Patches
             try
             {
                 NetGameplayProbeManager.ReportSpawn(npc, "FinalizeAndMutateUnitsNode.RegisterAndSpawnUnit", GetUnitCategory(npc));
-                Log.Info($"[LevelGen] RegisterAndSpawnUnit << npc={F(npc)}");
+                if (Cfg.LogLevelGenTrace.Value) Log.Info($"[LevelGen] RegisterAndSpawnUnit << npc={F(npc)}");
             }
             catch (Exception ex) { Log.Error($"[LevelGen.RegisterAndSpawnUnit] {ex.Message}"); }
         }
         private static void FMNode_RegSpawn_Post(object __instance)
         {
-            try { Log.Info("[LevelGen] RegisterAndSpawnUnit >>"); }
+            try { if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] RegisterAndSpawnUnit >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.RegisterAndSpawnUnit Post] {ex.Message}"); }
         }
 
         // SetupLootNode
         private static void SLNode_Execute_Pre(object __instance)
         {
-            try { ReverseProbeSummary.IncrementLevelGen(); Log.Info("[LevelGen] SetupLootNode.Execute <<"); }
+            try { ReverseProbeSummary.IncrementLevelGen(); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SetupLootNode.Execute <<"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SetupLootNode.Execute] {ex.Message}"); }
         }
         private static void SLNode_Execute_Post(object __instance)
         {
-            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SetupLootNode.Execute"); Log.Info("[LevelGen] SetupLootNode.Execute >>"); }
+            try { NetLevelSeed.ReportObservedGameManagerSeed("LevelGeneration.SetupLootNode.Execute"); if (Cfg.LogLevelGenTrace.Value) Log.Info("[LevelGen] SetupLootNode.Execute >>"); }
             catch (Exception ex) { Log.Error($"[LevelGen.SetupLootNode.Execute Post] {ex.Message}"); }
         }
     }

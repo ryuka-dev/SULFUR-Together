@@ -6179,6 +6179,12 @@ namespace SULFURTogether.Networking
             }
         }
 
+        // LOG-1: one of these goes out for every hit a player takes or every rescue tick; the life-cycle kinds (downed,
+        // revive, death commit) stay in the log.
+        private static bool IsPerHitLifeState(NetPlayerLifeStateKind kind) =>
+            kind == NetPlayerLifeStateKind.DamageTakenReport || kind == NetPlayerLifeStateKind.HostDamageRequest
+            || kind == NetPlayerLifeStateKind.RescueProgress;
+
         private void HandlePlayerLifeState(NetPeer peer, NetPacketReader reader)
         {
             if (!NetPlayerLifeStateCodec.TryRead(reader, out var state))
@@ -6212,7 +6218,7 @@ namespace SULFURTogether.Networking
                 if (_runStates.TryGetRemote(peerId, out var remoteState) && !string.IsNullOrWhiteSpace(remoteState.PlayerName))
                     state.PlayerName = remoteState.PlayerName;
 
-                if (Plugin.Cfg.LogPlayerLifeSync.Value)
+                if (Plugin.Cfg.LogPlayerLifeSync.Value && !IsPerHitLifeState(state.Kind))
                     NetLogger.Info($"[PlayerLife] Received from {peerId}: {state.ToCompactString()}");
 
                 NetPlayerLifeManager.HandleNetworkState(state, receivedOnHost: true);
@@ -6229,7 +6235,7 @@ namespace SULFURTogether.Networking
 
             if (_mode == NetMode.Client)
             {
-                if (Plugin.Cfg.LogPlayerLifeSync.Value)
+                if (Plugin.Cfg.LogPlayerLifeSync.Value && !IsPerHitLifeState(state.Kind))
                     NetLogger.Info($"[PlayerLife] Received from Host: {state.ToCompactString()}");
                 NetPlayerLifeManager.HandleNetworkState(state, receivedOnHost: false);
             }

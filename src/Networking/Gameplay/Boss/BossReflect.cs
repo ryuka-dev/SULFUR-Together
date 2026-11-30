@@ -374,7 +374,8 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         {
             foreach (var fn in fullNames)
             {
-                try { var t = AccessTools.TypeByName(fn); if (t != null) return t; } catch { }
+                var t = GameTypeLookup.Find(fn); // quiet: callers list several candidate namespaces
+                if (t != null) return t;
             }
             try
             {

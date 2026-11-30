@@ -22,6 +22,7 @@ namespace SULFURTogether.Config
         // Phase 5.5 diag: player teleport trigger (TeleportPlayer.DoTeleport) + local-player TeleportTo from/to + full
         // DamageSourceData dump on suppressed puppet hits — to identify the client teleport loop and the real 800 source.
         public ConfigEntry<bool> LogTeleportDiag   { get; }
+        public ConfigEntry<bool> LogEnemyPositionDiag { get; }  // LOG-1: the per-enemy [PosDiag] line, split from LogTeleportDiag
         public ConfigEntry<bool> EnableLootProbe   { get; }
         public ConfigEntry<bool> EnablePickupProbe { get; }
         public Fixed<bool>       EnableLevelProbe  { get; }  // functional: always on (PG-1)
@@ -364,6 +365,7 @@ namespace SULFURTogether.Config
         public ConfigEntry<bool>   LogGameplayEntitySpawn { get; }
         public ConfigEntry<bool>   LogGameplayEntityDamage { get; }
         public ConfigEntry<bool>   LogGameplayEntityDeath { get; }
+        public ConfigEntry<bool>   LogGameplayProbeSummary { get; } // LOG-1: the periodic counter dump
         public Fixed<bool>         RequireStableSceneAndSeedForGameplayProbe { get; } // functional: always on (PG-1b)
 
         // ----- Phase 4.0-B host enemy death event mirror experiment ----- (functional: always on, release-hardcoded; Log* kept)
@@ -591,7 +593,9 @@ namespace SULFURTogether.Config
             EnableNpcProbe    = new Fixed<bool>(true);
             LogUnitReceiveDamage = cfg.Bind("Probe", "LogUnitReceiveDamage", false,
                 "Log a line per Unit/Npc ReceiveDamage call (high-frequency in combat — default OFF). NOTE: this is a PURE LOG. The damage patches themselves (downed/client damage suppression, client→host hit forwarding, host Npc health-sync) are functional and always on, independent of this switch — see ApplyDamageForwardPatches. The old EnableDamageProbe/EnableNpcProbe gates conflated the two and could break combat when toggled off as a 'log'.");
-            LogTeleportDiag   = cfg.Bind("Probe", "LogTeleportDiag",   false, "Diag (default OFF — high volume; also drives the per-enemy [PosDiag] line): TeleportPlayer.DoTeleport trigger + stack, local-player TeleportTo from/to, full DamageSourceData on suppressed puppet hits. Enable to debug teleport/position.");
+            LogTeleportDiag   = cfg.Bind("Probe", "LogTeleportDiag",   false, "Diag (default OFF): TeleportPlayer.DoTeleport trigger + stack, local-player TeleportTo from/to, full DamageSourceData on suppressed puppet hits. Enable to debug teleport/position.");
+            LogEnemyPositionDiag = cfg.Bind("Probe", "LogEnemyPositionDiag", false,
+                "Diag (default OFF, very high volume): once a second per host enemy, the positions of its Npc, AiAgent, RichAI, Animator, Renderer and Collider ([PosDiag]), to find a client puppet following the wrong transform.");
             LogHazardProbe    = cfg.Bind("Probe", "LogHazardProbe",    false,
                 "Diag (default OFF — issue #2): per-change [Hazard] lines for damaging statuses (Poisoned/Burning/Bleed/Electrocuted) on the LOCAL player — the applying source's identity (player weapon vs enemy vs environment), the change edge (Apply 0→+, Inc, Tick/Dec, Remove +→0), the live DoT coroutine count, and current HP. The status value itself is hard-capped at 7 for players, so a climbing coroutine count is the signal for the runaway. PURE LOG; no functional effect.");
             LogFriendlyFire   = cfg.Bind("Probe", "LogFriendlyFire",   false,
@@ -668,7 +672,7 @@ namespace SULFURTogether.Config
                 "Max times a key with maxPerWindow can log within one throttle window.");
 
             // probe summary
-            EnableProbeSummary          = cfg.Bind("ProbeSummary", "EnableProbeSummary", true,
+            EnableProbeSummary          = cfg.Bind("ProbeSummary", "EnableProbeSummary", false,
                 "Emit a periodic counter summary to the log.");
             ProbeSummaryIntervalSeconds = cfg.Bind("ProbeSummary", "ProbeSummaryIntervalSeconds", 30f,
                 "How often (seconds) to flush the probe summary.");
@@ -999,7 +1003,7 @@ namespace SULFURTogether.Config
             // Phase 5.6-WS-2: show each remote player's currently held weapon model (rebuilt from WeaponSO + installed
             // attachments, since attachments change the model) in their proxy's hands. Visual only.
             EnableRemoteWeaponModel = new Fixed<bool>(true); // Phase 5.6-WS-2 remote held weapon model — functional, always on.
-            LogRemoteWeaponModel = cfg.Bind("PlayerWeapon", "LogRemoteWeaponModel", true,
+            LogRemoteWeaponModel = cfg.Bind("PlayerWeapon", "LogRemoteWeaponModel", false,
                 "Phase 5.6-WS-2: verbose log for remote weapon model sync (broadcast / build / attach).");
 
             // Phase 5.6-WS-3: one-shot runtime dump of the local Player(Clone) visual hierarchy (playerVisuals array,
@@ -1063,12 +1067,14 @@ namespace SULFURTogether.Config
             EnableGameplayEntityProbe = new Fixed<bool>(true);
             GameplayEntityProbeSummaryIntervalSeconds = cfg.Bind("NetworkGameplayProbe", "GameplayEntityProbeSummaryIntervalSeconds", 10f,
                 "How often (seconds) to emit gameplay probe summaries.");
-            LogGameplayEntitySpawn = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntitySpawn", true,
+            LogGameplayEntitySpawn = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntitySpawn", false,
                 "Log first observed spawn/registration of each tracked gameplay entity.");
             LogGameplayEntityDamage = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntityDamage", false,
                 "Log individual damage events for tracked gameplay entities. Very noisy; keep false for first tests.");
-            LogGameplayEntityDeath = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntityDeath", true,
+            LogGameplayEntityDeath = cfg.Bind("NetworkGameplayProbe", "LogGameplayEntityDeath", false,
                 "Log death events for tracked gameplay entities.");
+            LogGameplayProbeSummary = cfg.Bind("NetworkGameplayProbe", "LogGameplayProbeSummary", false,
+                "Every GameplayEntityProbeSummaryIntervalSeconds, dump the gameplay sync counters (about 25 lines). Diagnostic only.");
             // PG-1b: also decides when the enemy state mirror may take control of a client puppet, so it is not a log option.
             RequireStableSceneAndSeedForGameplayProbe = new Fixed<bool>(true);
 
@@ -1118,9 +1124,9 @@ namespace SULFURTogether.Config
             EnableClientEnemyAiSuppressionExperiment = new Fixed<bool>(false); // rolled back (puppet mode replaced it).
             SuppressClientEnemyAiWhenStateMirrorEnabled = new Fixed<bool>(false);
             EnableClientEnemyPuppetMode = new Fixed<bool>(true);
-            LogClientEnemyPuppetMode = cfg.Bind("NetworkEnemyStateExperimental", "LogClientEnemyPuppetMode", true,
+            LogClientEnemyPuppetMode = cfg.Bind("NetworkEnemyStateExperimental", "LogClientEnemyPuppetMode", false,
                 "Log one-line begin/end events when a Client NPC enters or leaves Host-mirrored puppet mode.");
-            LogClientFrameHitch = cfg.Bind("NetworkEnemyStateExperimental", "LogClientFrameHitch", true,
+            LogClientFrameHitch = cfg.Bind("NetworkEnemyStateExperimental", "LogClientFrameHitch", false,
                 "Diagnostic: on a slow frame, log the frame time against the mod's own Update body and the slowest steps inside it, plus the active enemy-puppet / craw count. Runs on BOTH ends (the key name is historical). Only logs frames under ~20 fps (silent during smooth play).");
             ClientEnemyPuppetStaleReleaseSeconds = new Fixed<float>(3f);
             EnableHostEnemyAnimationMirror = new Fixed<bool>(true);
@@ -1170,7 +1176,7 @@ namespace SULFURTogether.Config
 
             // Host-only enemy target/combat authority — functional hardcoded (Fixed); the 2 Log* stay in cfg.
             EnableHostOnlyEnemyTargetAuthority = new Fixed<bool>(true);
-            LogEnemyTargetAuthority = cfg.Bind("NetworkEnemyTargetExperimental", "LogEnemyTargetAuthority", true,
+            LogEnemyTargetAuthority = cfg.Bind("NetworkEnemyTargetExperimental", "LogEnemyTargetAuthority", false,
                 "Log low-frequency HostOnly enemy target authority/probe lines for Client puppet enemies.");
             EnemyTargetAuthorityProbeIntervalSeconds = new Fixed<float>(2.0f);
             EnableEnemyCombatProbe = new Fixed<bool>(true); // functional: blocks client-local puppet combat triggers.
@@ -1180,7 +1186,7 @@ namespace SULFURTogether.Config
             // Phase 4.4.0-O host-authorized intent execution — functional + window tuning hardcoded (Fixed); Log* kept.
             EnableHostAuthorizedIntentExecution = new Fixed<bool>(true);
             HostAuthorizedIntentWindowSeconds = new Fixed<float>(1.0f);
-            LogHostAuthorizedIntentExecution = cfg.Bind("NetworkEnemyIntentExperimental", "LogHostAuthorizedIntentExecution", true,
+            LogHostAuthorizedIntentExecution = cfg.Bind("NetworkEnemyIntentExperimental", "LogHostAuthorizedIntentExecution", false,
                 "Log when Client puppet combat methods pass through Host-authorized intent windows.");
             EnableClientPuppetAimOverride = new Fixed<bool>(true);
 
@@ -1207,7 +1213,7 @@ namespace SULFURTogether.Config
 
             // Phase 5.3-B Client → Host gameplay hit request pipeline — functional + tuning hardcoded (Fixed); Log* kept.
             EnableClientHitRequest = new Fixed<bool>(true);
-            LogClientHitRequests = cfg.Bind("HostDrivenProxy", "LogClientHitRequests", true,
+            LogClientHitRequests = cfg.Bind("HostDrivenProxy", "LogClientHitRequests", false,
                 "Log ClientHitRequest send (Client) and receive/apply/reject (Host) for debugging.");
             LogUnitStatusSync = cfg.Bind("HostDrivenProxy", "LogUnitStatusSync", false,
                 "Log enemy status effect sync — a client forwarding its weapon enchantment procs (ST-1) and the host " +
@@ -1234,7 +1240,7 @@ namespace SULFURTogether.Config
             LogClientTerminalDead = cfg.Bind("HostDrivenProxy", "LogClientTerminalDead", true,
                 "Log when a host enemy is latched terminal-dead and when overrides are blocked because of it.");
             EnableClientHitFlash = new Fixed<bool>(true);
-            LogClientHitFlash = cfg.Bind("HostDrivenProxy", "LogClientHitFlash", true,
+            LogClientHitFlash = cfg.Bind("HostDrivenProxy", "LogClientHitFlash", false,
                 "Log visual hit-flash play/skip events for debugging.");
             ClientHitFlashDurationSeconds = new Fixed<float>(0.08f);
             EnableClientPendingDeadState = new Fixed<bool>(true);
@@ -1247,7 +1253,7 @@ namespace SULFURTogether.Config
             EnableHostLevelManifest = new Fixed<bool>(true);
             LogLevelManifest = cfg.Bind("LevelManifest", "LogLevelManifest", true,
                 "Log manifest build summaries (Host built / Client built) and reconcile completion.");
-            LogLevelManifestDiff = cfg.Bind("LevelManifest", "LogLevelManifestDiff", true,
+            LogLevelManifestDiff = cfg.Bind("LevelManifest", "LogLevelManifestDiff", false,
                 "Log detailed per-room / per-unit / per-special diff lines. Verbose — disable once the divergence cause is understood.");
             QuarantineClientOnlyManifestEnemies = new Fixed<bool>(true);
 
@@ -1257,7 +1263,7 @@ namespace SULFURTogether.Config
             // snapshot, forced-seed release, host transition guard end), so it is functional. The trace lines stay
             // behind LogLevelGenTrace.
             EnableLevelGenTrace = new Fixed<bool>(true);
-            LogLevelGenTrace = cfg.Bind("LevelManifest", "LogLevelGenTrace", true,
+            LogLevelGenTrace = cfg.Bind("LevelManifest", "LogLevelGenTrace", false,
                 "Log per-connector / per-room LevelGeneration trace lines. Verbose during generation — disable once the divergence cause is understood.");
 
             // Phase 5.0 Host-Driven Proxy + attack-phase events + remote-player target proxy (retired, off) — functional/
@@ -1324,9 +1330,51 @@ namespace SULFURTogether.Config
                 "Plan B: verbose log for the headless Player registry + activation pass (create/update/destroy/register/activate).");
             SuppressGhostsWhileLoading = new Fixed<bool>(true);
 
+            ApplyLogDefaultsRevision(cfg, store);
+
             // Last: strip the retired co-op keys (connection settings now in CoopSettings + the dropped role keys)
             // from the .cfg. Must run after every bind/.Value-set above, since each save re-emits orphaned keys.
-            CoopSettingsStore.PruneRetiredCfgKeys(cfg);
+            RetiredCfgKeysPruned = CoopSettingsStore.PruneRetiredCfgKeys(cfg);
+        }
+
+        /// <summary>LOG-1: results of the config load, logged by Plugin once its logger exists.</summary>
+        public int RetiredCfgKeysPruned { get; private set; }
+        public int LogSwitchesTurnedOff { get; private set; }
+
+        // LOG-1: these switches drive per-event lines (every hit, enemy, generation step, frame hitch, periodic dumps)
+        // and were bound with a default of true. Their defaults are false now, but BepInEx keeps the value already
+        // written in a .cfg, so an existing install would stay noisy. Once per install (coop.json logDefaultsRevision)
+        // a switch still holding the old default is turned off. Low-volume lifecycle logs keep their defaults.
+        private const int LogDefaultsRevision = 1;
+
+        private void ApplyLogDefaultsRevision(ConfigFile cfg, CoopSettingsStore store)
+        {
+            try
+            {
+                if (store.Values.logDefaultsRevision >= LogDefaultsRevision) return;
+
+                var noisy = new[]
+                {
+                    LogLevelGenTrace, LogEnemyTargetAuthority, LogClientFrameHitch, LogClientHitRequests,
+                    LogClientHitFlash, LogRemoteWeaponModel, LogLevelManifestDiff, LogHostAuthorizedIntentExecution,
+                    LogClientEnemyPuppetMode, LogGameplayEntitySpawn, LogGameplayEntityDeath, EnableProbeSummary,
+                };
+                int changed = 0;
+                bool autoSave = cfg.SaveOnConfigSet;
+                cfg.SaveOnConfigSet = false;
+                try
+                {
+                    foreach (var entry in noisy)
+                        if (entry.Value) { entry.Value = false; changed++; }
+                }
+                finally { cfg.SaveOnConfigSet = autoSave; }
+                if (changed > 0) cfg.Save();
+
+                store.Values.logDefaultsRevision = LogDefaultsRevision;
+                store.Save();
+                LogSwitchesTurnedOff = changed;
+            }
+            catch (System.Exception e) { Plugin.Log?.Warn($"[Config] log defaults revision failed: {e.Message}"); }
         }
     }
 }

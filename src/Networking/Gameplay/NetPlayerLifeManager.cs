@@ -1791,15 +1791,14 @@ namespace SULFURTogether.Networking.Gameplay
         {
             try
             {
+                // The game's own read (Stats.GetStatus(Status_CurrentHealth)). The old first step looked for
+                // GetCurrentHealth on EntityStats, which has no such method: AccessTools logged a warning for every
+                // hit the local player took and the reflection fallback below did the real work.
+                if (unit is PerfectRandom.Sulfur.Core.Units.Unit gameUnit)
+                    return gameUnit.GetCurrentHealth();
+
                 object? stats = TryGetMemberValue(unit, "Stats");
                 if (stats == null) return 0f;
-
-                var direct = AccessTools.Method(stats.GetType(), "GetCurrentHealth");
-                if (direct != null)
-                {
-                    object? value = direct.Invoke(stats, null);
-                    return value is float f ? f : Convert.ToSingle(value);
-                }
 
                 var method = AccessTools.GetDeclaredMethods(stats.GetType())
                     .FirstOrDefault(m =>

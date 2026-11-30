@@ -151,7 +151,9 @@ namespace SULFURTogether.Patches
 
             // Phase 5.4-E2: lifecycle probe + Emperor type discovery (diagnostic only).
             ApplyLifecycleProbe(harmony);
-            SULFURTogether.Networking.Gameplay.Boss.BossTypeDiscovery.LogEmperorTypes();
+            // LOG-1: the one-off 5.4-E2 type discovery walks every type of every loaded assembly; debug builds only.
+            if (Plugin.Cfg.EnableDebugLog.Value)
+                SULFURTogether.Networking.Gameplay.Boss.BossTypeDiscovery.LogEmperorTypes();
             // Phase 5.4-E3: Emperor dual-worm-controller diagnosis + optional client-side suppression scaffold.
             SULFURTogether.Networking.Gameplay.Boss.EmperorWormDiagnostics.Apply(harmony);
             // EMP-6a: Emperor phase-2 SPIDER probe (observe-only; validates the spider sync model before writing it).
@@ -1108,7 +1110,7 @@ namespace SULFURTogether.Patches
         {
             foreach (var fn in fullNames)
             {
-                var t = AccessTools.TypeByName(fn);
+                var t = GameTypeLookup.Find(fn); // quiet: callers list several candidate namespaces
                 if (t != null) return t;
             }
             try

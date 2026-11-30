@@ -102,7 +102,7 @@ namespace SULFURTogether.Patches
             };
             foreach (var full in candidates)
             {
-                var t = AccessTools.TypeByName(full);
+                var t = GameTypeLookup.Find(full); // quiet: a wrong guess is expected here
                 if (t != null) return t;
             }
 
@@ -618,6 +618,8 @@ namespace SULFURTogether.Patches
             try
             {
                 NetGameplayProbeManager.NoteLevelGenTrace("RoomRandomize");
+                // LOG-1: a static Process overload has no instance; reading its type threw and was swallowed on every call.
+                if (__instance == null) return;
                 string typeName = __instance.GetType().Name;
                 if (_memberDumpDone.Add("proc:" + typeName)) DumpFields(__instance, "RandomComponent." + typeName);
                 if (!Plugin.Cfg.LogLevelGenTrace.Value) return;

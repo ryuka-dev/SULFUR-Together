@@ -580,7 +580,7 @@ namespace SULFURTogether.Patches
                 var npcType = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.Units.Npc") ?? AccessTools.TypeByName("Npc");
                 _npcAiAgent = (MemberInfo?)npcType?.GetProperty("AiAgent", bf) ?? npcType?.GetField("AiAgent", bf);
 
-                var aiType = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.Units.AiAgent") ?? AccessTools.TypeByName("AiAgent");
+                var aiType = typeof(PerfectRandom.Sulfur.Core.Units.AI.AiAgent); // LOG-1: the real namespace (was a warned guess)
                 _aiOverrideTargets = aiType?.GetField("overridetargets", bf);
                 var otType = _aiOverrideTargets?.FieldType;
                 if (otType != null)
