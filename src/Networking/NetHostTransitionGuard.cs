@@ -14,7 +14,9 @@ namespace SULFURTogether.Networking
     /// with two different seeds. The client then follows both broadcasts → double load.
     ///
     /// This latch is set at the EARLIEST point of any host-initiated transition (CompleteLevel / GoToLevel /
-    /// SwitchLevelRoutine) and cleared when the host's finalized snapshot for the new level is applied. While it
+    /// SwitchLevelRoutine) and cleared when the host's finalized snapshot for the new level is applied, or when the
+    /// local transition it started ends (<see cref="NetLocalTransition"/>, PG-2; for a snapshot that changed nothing).
+    /// A guard whose transition never reached SwitchLevelRoutine is only cleared by the timeout below. While it
     /// is active the relay handler DEFERS — the client keeps retrying, and by the time it clears the host is at
     /// the new level, so the retried relay sees "already at target" and is ignored. One generation, one load.
     ///

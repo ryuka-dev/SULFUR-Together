@@ -76,6 +76,11 @@ namespace SULFURTogether.Networking
             _active = false;
             Plugin.Log.Info($"[LocalTransition] end reason={reason} (began {_source}, {Time.realtimeSinceStartup - _since:F1}s)");
             _source = "";
+            // PG-2: the new level is up, so the host's transition is over too. The guard's usual end is the finalized
+            // run-state snapshot, which is skipped when the snapshot changes nothing (the same graph and seed
+            // generated again); without this the guard stayed latched until its 30 s cap, deferring client relays
+            // and dropping the host's next GoToLevel. A no-op on a client and when the guard is not latched.
+            NetHostTransitionGuard.End("local transition " + reason);
         }
     }
 }
