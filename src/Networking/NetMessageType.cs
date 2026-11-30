@@ -507,5 +507,9 @@ namespace SULFURTogether.Networking
         /// <summary>Team marks (issue #26) host→clients: every mark the host holds, as (peer, host spawn index) pairs —
         /// see TeamMarkManager.</summary>
         HostTeamMarks           = 107,
+
+        /// <summary>CMP-2 client→host: the client's own Dark Lamp companion, for the host to spawn on the client's
+        /// stand-in player — see CompanionSyncManager.</summary>
+        CompanionSpawnRequest   = 108,
     }
 }

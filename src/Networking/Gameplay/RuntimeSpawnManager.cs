@@ -182,6 +182,8 @@ namespace SULFURTogether.Networking.Gameplay
                 // its own divergent unit.
                 if (src == null && _hostDeathSpawnDepth > 0 && DeathSpawnEnabled) { src = "DeathSpawn"; DeathSpawnHostBroadcast++; }
                 if (src == null) return; // not a tracked runtime spawn
+                if (string.Equals(src, CompanionSyncManager.FoulFateAllySource, StringComparison.Ordinal))
+                    CompanionSyncManager.OnHostFoulAllySpawned(spawnedUnit, unitSO); // FFA-1: whom the ally follows
                 BroadcastHostRuntimeSpawn(spawnedUnit, unitSO, position, src);
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] OnUnitSpawned failed: {ex.GetType().Name}: {ex.Message}"); }
@@ -192,6 +194,12 @@ namespace SULFURTogether.Networking.Gameplay
         {
             string tn = owner.GetType().Name;
             if (tn == "DevToolsManager") return "DevTools";
+            // CMP-1: a companion Player.SpawnCompanion summons (the Dark Lamp) — the host's own, or one the host spawns on a
+            // client's stand-in player for that client (CMP-2, whose own spawn is suppressed), so it is one-sided.
+            if (CompanionSyncManager.HostPlayerCompanionDepth > 0 && tn == "Player") return CompanionSyncManager.PlayerCompanionSource;
+            // FFA-1: a corpse risen by Foul Fate (FoulFateHelper.SpawnTimedAlly, owner GameManager). Bodies the host owns
+            // are juggled on the host only (FFA-2 forwards a client's hits), so this spawn is one-sided too.
+            if (CompanionSyncManager.HostFoulFateAllyDepth > 0 && tn == "GameManager") return CompanionSyncManager.FoulFateAllySource;
             // SP (crypt sync): the desert crypt challenge is host-authoritative. Its CryptPeriodicEnemySpawner spawns
             // (async SpawnUnitAsync, global-RNG type + point per spawn) diverge per end, so a host kill can't strict-match
             // the client's differently-typed local enemy — the client's enemy loses AI and freezes instead of dying
@@ -342,6 +350,10 @@ namespace SULFURTogether.Networking.Gameplay
                     ApplyEndlessCompanionCharm(unit);
                 else if (string.Equals(source, "EndlessShop", StringComparison.Ordinal))
                     ApplyEndlessShopSetup(unit);
+                else if (string.Equals(source, CompanionSyncManager.PlayerCompanionSource, StringComparison.Ordinal))
+                    CompanionSyncManager.ApplyClientCompanionPresentation(unit);   // CMP-1
+                else if (string.Equals(source, CompanionSyncManager.FoulFateAllySource, StringComparison.Ordinal))
+                    CompanionSyncManager.ApplyClientFoulAllyPresentation(unit);    // FFA-1
                 // Corpse cleanup: Endless WAVE enemies (source "Endless" = SetEnemy) sink their corpses on the host via
                 // OnEnemyDied; the client's slave manager never wires that, so track the puppet and sink it on death.
                 else if (string.Equals(source, "Endless", StringComparison.Ordinal))

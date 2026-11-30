@@ -262,6 +262,7 @@ namespace SULFURTogether.Networking
             NetSessionSettings.ResetSession();
             Gameplay.ClientHitTracker.Reset();       // HR-2: every outstanding hit resolves (Lost) before the session goes
             Gameplay.RemoteHitResolver.ResetSession();
+            Gameplay.CompanionSyncManager.ResetSession(); // CMP-2: queued companion requests belong to this session
             Vote.CoopVoteManager.Reset(); // VOTE-1: clear any in-flight vote
             CoopDevAuthority.OnSessionEnded("networking stopped"); // DEV-1: back to solo → follow local entitlement
             Gameplay.NetPlayerLifeManager.OnSessionEnded("networking stopped"); // DR-8: a downed player stands up
@@ -320,6 +321,10 @@ namespace SULFURTogether.Networking
             // World item-drop sync: drain queued pickup removals (AddItem + remove-from-world) on the main thread.
             if (_mode != NetMode.Off)
                 Gameplay.WorldPickupManager.Tick();
+
+            // CMP-2: host spawns the companions clients asked for once it and the client's stand-in are in that level.
+            if (_mode == NetMode.Host)
+                Gameplay.CompanionSyncManager.Tick();
 
             // TD-1: ship each target dummy's coalesced damage batch once its window elapses (bounds the rate under
             // high fire-rate weapons).
@@ -1682,6 +1687,32 @@ namespace SULFURTogether.Networking
                 _hostPeer.Send(w, DeliveryMethod.ReliableOrdered);
             }
             catch (Exception ex) { NetLogger.Warn($"[Endless] failed to send world card: {ex.Message}"); }
+        }
+
+        // CMP-2: client → host, the local player's Dark Lamp companion.
+        internal void SendCompanionSpawnRequest(Gameplay.NetCompanionSpawnRequest msg)
+        {
+            if (_mode != NetMode.Client || _hostPeer == null || msg == null) return;
+            try
+            {
+                var w = NetMessage.For(NetMessageType.CompanionSpawnRequest);
+                Gameplay.NetCompanionSpawnRequestCodec.Write(w, msg);
+                _hostPeer.Send(w, DeliveryMethod.ReliableOrdered);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Companion] failed to send companion request: {ex.Message}"); }
+        }
+
+        private void HandleCompanionSpawnRequest(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Host) return;
+            if (!Gameplay.NetCompanionSpawnRequestCodec.TryRead(reader, out var msg))
+            {
+                NetLogger.Warn("[Companion] malformed CompanionSpawnRequest packet");
+                return;
+            }
+            // Only a peer that finished the handshake has a session id; a request from anything else is not a player's.
+            if (!_peerIds.TryGetValue(peer, out var peerId) || string.IsNullOrEmpty(peerId)) return;
+            Gameplay.CompanionSyncManager.HostHandleRequest(peerId, msg);
         }
 
         private void HandleEndlessWorldCard(NetPeer peer, NetDataReader reader)
@@ -4626,6 +4657,9 @@ namespace SULFURTogether.Networking
                         break;
                     case NetMessageType.EndlessWorldCard:
                         HandleEndlessWorldCard(peer, reader);
+                        break;
+                    case NetMessageType.CompanionSpawnRequest:
+                        HandleCompanionSpawnRequest(peer, reader);
                         break;
                     case NetMessageType.EndlessCardManifest:
                         HandleEndlessCardManifest(peer, reader);

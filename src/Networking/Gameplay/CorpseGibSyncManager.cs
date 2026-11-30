@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Stats;
 using PerfectRandom.Sulfur.Core.Units;
+using PerfectRandom.Sulfur.Core.Utilities;
 using UnityEngine;
 
 namespace SULFURTogether.Networking.Gameplay
@@ -165,7 +166,9 @@ namespace SULFURTogether.Networking.Gameplay
                 // frozen test is trustworthy on a client now — ST-3c is what made it so.
                 bool couldBurst = corpse.IsFrozenSolid
                                || (damageTypeInt == (int)DamageTypes.Explosive && damage > 75f);
-                if (!couldBurst) return false;
+                // FFA-2: a Foul Fate hit juggles the body towards rising as an ally. The count has to live on the host's
+                // body, the one that rises; counted here it would raise an ally on this end alone.
+                if (!couldBurst && !IsFoulFateJuggle(corpse, args)) return false;
 
                 // Only a body the host owns. A client-only corpse is this end's business and vanilla is right for it.
                 if (!NetGameplayProbeManager.TryGetClientCorpseSpawnIndex(corpse, out int hostIdx, out string unitIdentifier))
@@ -194,6 +197,16 @@ namespace SULFURTogether.Networking.Gameplay
                 Plugin.Log.Warn($"[CorpseGib] TryForwardClientCorpseHit failed: {ex.GetType().Name}: {ex.Message}");
                 return false; // never swallow a hit because OUR code threw
             }
+        }
+
+        /// <summary>FFA-2: vanilla's dead-unit section counts a hit towards Foul Fate only when its attack carries the
+        /// Foul Fate state, on a body that is not a boss, not protected and not itself a risen ally.</summary>
+        private static bool IsFoulFateJuggle(Npc corpse, object[]? args)
+        {
+            if (args == null || args.Length < 2 || args[1] is not DamageSourceData source) return false;
+            if (!source.states.foulFateBounceExplosion) return false;
+            if (corpse.isFoulAlly || corpse.IsProtectedNpc) return false;
+            return corpse.unitSO == null || corpse.unitSO.unitType != UnitType.Boss;
         }
 
         /// <summary>
@@ -226,11 +239,12 @@ namespace SULFURTogether.Networking.Gameplay
                 // real damage outside the roster path's checks, so it is refused rather than settled.
                 if (corpse.IsAlive) { _hostRejAlive++; return rejected; }
 
-                // The corpse-explosion / Foul Fate states would ARM a delayed bounce explosion in vanilla's dead-unit
-                // section, which then fires from Npc.Update — outside ReceiveDamage, so the CG-1a gib mirror never sees
-                // it and the client's statue would stay forever. Corpse hits never carried these before HR-1b; they
-                // still do not.
-                hit.StateFlags &= unchecked((ushort)~(NetHitStateFlags.CorpseBounceExplosion | NetHitStateFlags.FoulFateBounceExplosion));
+                // The corpse-explosion state would ARM a delayed bounce explosion in vanilla's dead-unit section, which
+                // then fires from Npc.Update — outside ReceiveDamage, so the CG-1a gib mirror never sees it and the
+                // client's body would stay forever. Corpse hits never carried it before HR-1b; they still do not.
+                // Foul Fate does travel since FFA-2: its burst is mirrored from FoulFateHelper.Explode, and the ally it
+                // raises from the runtime-spawn mirror (CompanionSyncManager).
+                hit.StateFlags &= unchecked((ushort)~NetHitStateFlags.CorpseBounceExplosion);
                 var result = RemoteHitResolver.Resolve(corpse, hit, peerId, req.RequestSeq);
                 _hostCorpseHitsSettled++;
 

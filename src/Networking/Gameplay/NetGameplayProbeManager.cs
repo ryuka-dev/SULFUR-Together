@@ -1048,6 +1048,7 @@ namespace SULFURTogether.Networking.Gameplay
             _quarantinedCombatSuppressed = 0;
             FrozenSolidDiffProbe.Reset();   // ST-3-DIFF: pending samples and effect trails are per-level
             CorpseGibSyncManager.Reset();   // CG-1a: gibbed-index set is per-level (spawn indices are reused)
+            CompanionSyncManager.Reset();   // FFA-1: Foul Fate hitters / charm redirects are per-level
             _clientCorpseByNpcId.Clear();   // CG-1b
             // Phase 5.1: clear health caches and event sequences.
             ClientPuppetHealthBySpawnIndex.Clear();
@@ -2007,21 +2008,28 @@ namespace SULFURTogether.Networking.Gameplay
                 var alive = gm != null ? gm.aliveNpcs : null;
                 if (alive == null || alive.Count < 2) return;
                 var seen = new HashSet<int>();
-                int removed = 0;
+                int removed = 0, companions = 0;
                 for (int i = 0; i < alive.Count; i++)
                 {
                     var n = alive[i];
-                    if (ReferenceEquals(n, null) || seen.Add(n.GetInstanceID())) continue;
+                    if (ReferenceEquals(n, null)) continue;
+                    // CMP-1: a mirrored lamp companion that arrived during loading was listed again by the level's last
+                    // step; the game keeps companions out of this list.
+                    if (CompanionSyncManager.IsClientCompanion(n)) { alive.RemoveAt(i--); companions++; continue; }
+                    if (seen.Add(n.GetInstanceID())) continue;
                     alive.RemoveAt(i--);
                     removed++;
                 }
-                if (removed == 0) return;
+                if (removed == 0 && companions == 0) return;
                 // The game rebuilds these two from the lists whenever an NPC is removed; do the same.
                 var raycasts = PerfectRandom.Sulfur.Core.StaticInstance<PerfectRandom.Sulfur.Core.BatchedNPCRaycasts>.Instance;
                 if (raycasts != null) raycasts.SetupNpcList();
                 var projectiles = PerfectRandom.Sulfur.Core.StaticInstance<PerfectRandom.Sulfur.Core.ProjectileSystem>.Instance;
                 if (projectiles != null) projectiles.SetupNpcList();
-                Plugin.Log.Info($"[EnemyRemoval] dropped {removed} repeated entr{(removed == 1 ? "y" : "ies")} from the alive NPC list after the level was shown");
+                if (removed > 0)
+                    Plugin.Log.Info($"[EnemyRemoval] dropped {removed} repeated entr{(removed == 1 ? "y" : "ies")} from the alive NPC list after the level was shown");
+                if (companions > 0)
+                    Plugin.Log.Info($"[Companion] took {companions} companion(s) back out of the alive NPC list after the level was shown");
             }
             catch (Exception ex) { Plugin.Log.Warn($"[EnemyRemoval] alive list check failed: {ex.GetType().Name}: {ex.Message}"); }
         }

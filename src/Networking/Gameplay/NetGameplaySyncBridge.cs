@@ -433,6 +433,10 @@ namespace SULFURTogether.Networking.Gameplay
         public static void SendEndlessWorldCard(SULFURTogether.Networking.Gameplay.NetEndlessWorldCard msg)
             => _service?.SendEndlessWorldCard(msg);
 
+        // CMP-2: Client → host, the local player's Dark Lamp companion for the host to spawn.
+        public static void SendCompanionSpawnRequest(SULFURTogether.Networking.Gameplay.NetCompanionSpawnRequest msg)
+            => _service?.SendCompanionSpawnRequest(msg);
+
         // EM-6b-2: Host → all, the pre-roll card RNG + selection state so the client reproduces identical 3D cards.
         public static void BroadcastHostEndlessCardRoll(SULFURTogether.Networking.Gameplay.NetEndlessCardRoll msg)
             => _service?.BroadcastHostEndlessCardRoll(msg);
