@@ -64,7 +64,9 @@ namespace SULFURTogether.Patches
             }
             else Plugin.Log.Warn("[PauseControl] GameManager type not found");
 
-            var menu = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.MenuManager");
+            // NP-5: MenuManager lives in PerfectRandom.Sulfur.Core.UI; the old name never resolved, so the focus-loss
+            // pause below was never suppressed (only GameManager.Update restoring timeScale hid it).
+            var menu = typeof(PerfectRandom.Sulfur.Core.UI.MenuManager);
             if (menu != null)
             {
                 var focus = AccessTools.Method(menu, "OnApplicationFocus");
