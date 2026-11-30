@@ -150,6 +150,7 @@ namespace SULFURTogether.Networking.Gameplay
                 _rescueDisplay = default;
                 _hostActiveRescues.Clear();
                 PeerStates.Clear();
+                _peerLeftRecheckAt = 0f;
                 ResetReviveHold();
                 if (!wasDowned) return;
 
@@ -171,7 +172,10 @@ namespace SULFURTogether.Networking.Gameplay
         /// rest stayed downed for good (the rescue timeout is infinite). The check runs again here over the players
         /// that remain, and the host alone counts as everyone: a downed host whose last teammate left dies by the
         /// game's own rules, as a host with no teammate does when it goes down. A rescue the leaving player was
-        /// giving or receiving is cancelled, since its last known position would otherwise keep it valid.
+        /// giving or receiving is cancelled at once, since its last known position would otherwise keep it valid.
+        /// <para>The check itself waits <see cref="PeerLeftGraceSeconds"/>: a connection that timed out reconnects
+        /// under a new peer id a few seconds later, and judging at once would kill a team over a short drop. A player
+        /// who rejoins in that time has no recorded life state yet, so it counts as standing.</para>
         /// </summary>
         public static void OnPeerLeftSession(string peerId)
         {
@@ -192,20 +196,39 @@ namespace SULFURTogether.Networking.Gameplay
 
                 PeerStates.Remove(peerId);
 
+                _peerLeftRecheckAt = Time.realtimeSinceStartup + PeerLeftGraceSeconds;
+                _peerLeftRecheckReason = "player left: " + peerId;
+            }
+            catch (Exception ex) { NetLogger.Warn($"[PlayerLife] Handling {peerId} leaving failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        private const float PeerLeftGraceSeconds = 15f;
+        private static float _peerLeftRecheckAt;
+        private static string _peerLeftRecheckReason = "";
+
+        private static void TickPeerLeftRecheck()
+        {
+            if (_peerLeftRecheckAt <= 0f || Time.realtimeSinceStartup < _peerLeftRecheckAt) return;
+            string reason = _peerLeftRecheckReason;
+            _peerLeftRecheckAt = 0f;
+            _peerLeftRecheckReason = "";
+
+            try
+            {
                 var remaining = NetGameplaySyncBridge.GetKnownPlayerLifePeerIds().Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().ToList();
                 if (remaining.Count <= 1)
                 {
                     if (_localDowned && !_localNativeDeathCommitted)
                     {
-                        NetLogger.Info($"[PlayerLife] The last teammate left while the host was downed; committing native death. left={peerId}");
+                        NetLogger.Info($"[PlayerLife] No teammate came back while the host was downed; committing native death. ({reason})");
                         CommitLocalNativeDeath("last teammate left while downed");
                     }
                     return;
                 }
 
-                CheckAllDownedOnHost("player left: " + peerId);
+                CheckAllDownedOnHost(reason);
             }
-            catch (Exception ex) { NetLogger.Warn($"[PlayerLife] All-down check after {peerId} left failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { NetLogger.Warn($"[PlayerLife] All-down check after a player left failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
         public static void ClearLevelScoped(string source)
@@ -220,6 +243,7 @@ namespace SULFURTogether.Networking.Gameplay
             _rescueDisplay = default;
             _hostActiveRescues.Clear();
             PeerStates.Clear();
+            _peerLeftRecheckAt = 0f; // nobody is down in a new level
 
             if (Plugin.Cfg.EnableCoopPlayerDownedRevive.Value && Plugin.Cfg.LogPlayerLifeSync.Value)
                 NetLogger.Info($"[PlayerLife] Cleared level-scoped player life state source={source}");
@@ -233,7 +257,10 @@ namespace SULFURTogether.Networking.Gameplay
             HandleDownedTimeout();
             HandleReviveHoldInput();
             if (NetConfig.GetMode() == NetMode.Host)
+            {
                 TickHostActiveRescues();
+                TickPeerLeftRecheck();
+            }
             UpdateDeathRespawnGuard();
         }
 
