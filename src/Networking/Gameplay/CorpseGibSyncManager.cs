@@ -205,6 +205,10 @@ namespace SULFURTogether.Networking.Gameplay
         {
             if (args == null || args.Length < 2 || args[1] is not DamageSourceData source) return false;
             if (!source.states.foulFateBounceExplosion) return false;
+            // A weapon that also explodes corpses: vanilla's dead-unit section takes the corpse-explosion branch first
+            // and never reaches Foul Fate, and the host settle strips that flag, so forwarding would turn this end's
+            // corpse explosion into a Foul Fate ally on the host. Left to vanilla, as before FFA-2.
+            if (source.states.corpseBounceExplosion) return false;
             if (corpse.isFoulAlly || corpse.IsProtectedNpc) return false;
             return corpse.unitSO == null || corpse.unitSO.unitType != UnitType.Boss;
         }

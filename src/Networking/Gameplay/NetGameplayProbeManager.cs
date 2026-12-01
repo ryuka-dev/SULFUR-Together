@@ -1048,7 +1048,6 @@ namespace SULFURTogether.Networking.Gameplay
             _quarantinedCombatSuppressed = 0;
             FrozenSolidDiffProbe.Reset();   // ST-3-DIFF: pending samples and effect trails are per-level
             CorpseGibSyncManager.Reset();   // CG-1a: gibbed-index set is per-level (spawn indices are reused)
-            CompanionSyncManager.Reset();   // FFA-1: Foul Fate hitters / charm redirects are per-level
             _clientCorpseByNpcId.Clear();   // CG-1b
             // Phase 5.1: clear health caches and event sequences.
             ClientPuppetHealthBySpawnIndex.Clear();

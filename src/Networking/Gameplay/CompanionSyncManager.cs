@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using PerfectRandom.Sulfur.Core;
+using PerfectRandom.Sulfur.Core.Stats;
 using PerfectRandom.Sulfur.Core.Units;
 using PerfectRandom.Sulfur.Core.Utilities;
 using SULFURTogether.Networking.Gameplay.Boss;
@@ -27,10 +28,12 @@ namespace SULFURTogether.Networking.Gameplay
     /// <item><b>CMP-2</b> (client → host): the client's own <c>Player.SpawnCompanion</c> is replaced by a
     /// <see cref="NetCompanionSpawnRequest"/>. The host runs the same vanilla method on that client's stand-in player
     /// (the ghost <c>Player</c> in <c>GameManager.Players</c>), so the companion is placed beside the client and is
-    /// charmed to the client's stand-in unit, which it then follows.</item>
-    /// <item><b>FFA-1</b> (host): <c>FoulFateHelper.SpawnTimedAlly</c> is bracketed (<see cref="FoulFateAllySource"/>);
-    /// the corpse it rose from bursts on every end through the CG-1a corpse-gib message; and when a client's shots
-    /// raised it, it is charmed to that client's stand-in instead of the host's player.</item>
+    /// charmed to the client's stand-in unit, which it then follows. The host only spawns units a lamp can produce,
+    /// and when the stand-in is rebuilt (the client went down, went stale, or the host reloaded) the companions charmed
+    /// to the old one are charmed to the new one.</item>
+    /// <item><b>FFA-1</b> (host): <c>FoulFateHelper.SpawnTimedAlly</c> is bracketed (<see cref="FoulFateAllySource"/>),
+    /// and the corpse it rose from bursts on every end through the CG-1a corpse-gib message. A Foul Fate ally carries no
+    /// Charmed status, so in vanilla it follows nobody; whose shots raised it does not matter.</item>
     /// <item><b>FFA-2</b> (client → host): a Foul Fate hit on a body the host owns is forwarded like the CG-1b shatter
     /// hits (<see cref="CorpseGibSyncManager.TryForwardClientCorpseHit"/>), so the juggle count lives on the host
     /// corpse that will rise.</item>
@@ -56,30 +59,25 @@ namespace SULFURTogether.Networking.Gameplay
         // ------------------------------------------------------------------ counters (diagnostics only)
 
         private static int _clientRouted, _hostRequestsAccepted, _hostRequestsRejected, _hostSpawnedForPeer,
-                           _hostSpawnedFallback, _hostRequestsExpired, _foulAlliesRedirected;
+                           _hostSpawnedFallback, _hostRequestsExpired, _hostCompanionsRepointed;
 
         public static string FormatSummary()
             => $"clientRouted={_clientRouted} hostAccepted={_hostRequestsAccepted} hostRejected={_hostRequestsRejected} " +
                $"hostSpawnedForPeer={_hostSpawnedForPeer} hostSpawnedFallback={_hostSpawnedFallback} hostExpired={_hostRequestsExpired} " +
-               $"foulAlliesRedirected={_foulAlliesRedirected}";
+               $"hostRepointed={_hostCompanionsRepointed}";
 
-        /// <summary>Per-level state. The pending requests survive: a request that arrives while the host is still
-        /// loading the level the client is already in waits for the host to get there.</summary>
-        public static void Reset()
-        {
-            _foulHitterByCorpse.Clear();
-            _pendingFoulCharm.Clear();
-            _charmRedirect.Clear();
-            _explodingCorpsePeer = null;
-        }
-
+        /// <summary>Nothing here is per level: a request that arrives while the host is still loading the level the
+        /// client is already in waits for the host to get there, and companions of a level that ended are destroyed
+        /// objects, pruned as they are met.</summary>
         public static void ResetSession()
         {
-            Reset();
             _clientCompanions.Clear();
             _ownerRadius.Clear();
             _pendingRequests.Clear();
-            _acceptedPerPeerLevel.Clear();
+            _spawnedPerPeerLevel.Clear();
+            _hostCompanions.Clear();
+            _peerByStandIn.Clear();
+            _nextRepointAt = 0f;
             HostPlayerCompanionDepth = 0;
             HostFoulFateAllyDepth = 0;
         }
@@ -127,7 +125,10 @@ namespace SULFURTogether.Networking.Gameplay
         }
 
         private static readonly List<PendingRequest> _pendingRequests = new List<PendingRequest>();
-        private static readonly Dictionary<string, int> _acceptedPerPeerLevel = new Dictionary<string, int>();
+
+        // Companions spawned per (peer, host level). Keyed on the host's own level at the spawn, so a client cannot reset
+        // its count by naming another level in its requests.
+        private static readonly Dictionary<string, int> _spawnedPerPeerLevel = new Dictionary<string, int>();
 
         /// <summary>How long a request waits for the host to reach the client's level and for the client's stand-in to
         /// exist. A client summons as soon as its level is scanned, which can be before either.</summary>
@@ -145,16 +146,10 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 if (NetGameplaySyncBridge.BossMode != NetMode.Host || req == null || string.IsNullOrEmpty(peerId)) return;
 
-                UnitSO? unitSO = new UnitId((ushort)req.UnitIdValue).GetAsset();
                 string? reason = null;
-                if (unitSO == null) reason = "unknown unit";
-                else if (unitSO.unitType.HasFlag(UnitType.Boss)) reason = "boss";
-                else if (IsImpossibleCompanion(unitSO.id)) reason = "not a companion";
+                if (!IsLampCompanion(req.UnitIdValue)) reason = "not a unit the lamp can summon";
                 else if (_pendingRequests.Count >= MaxPendingRequests) reason = "queue full";
-
-                string levelKey = peerId + "|" + req.ChapterName + ":" + req.LevelIndex + ":" + (req.HasLevelSeed ? req.LevelSeed : 0);
-                _acceptedPerPeerLevel.TryGetValue(levelKey, out int already);
-                if (reason == null && already >= MaxCompanionsPerPeerPerLevel) reason = "per-level limit";
+                else if (CountPending(peerId) >= MaxCompanionsPerPeerPerLevel) reason = "too many waiting";
 
                 if (reason != null)
                 {
@@ -163,7 +158,6 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
-                _acceptedPerPeerLevel[levelKey] = already + 1;
                 _hostRequestsAccepted++;
                 _pendingRequests.Add(new PendingRequest
                 {
@@ -176,23 +170,31 @@ namespace SULFURTogether.Networking.Gameplay
 
         /// <summary>HOST: called every frame. Spawns each pending request once the host is in the requester's level and
         /// the requester's stand-in exists; past the wait, a request in the right level is spawned on the host's own
-        /// player (it then follows the host, but it exists and fights), and one for another level is dropped.</summary>
+        /// player (it then follows the host, but it exists and fights), and one for another level is dropped. Also keeps
+        /// clients' companions charmed to their current stand-ins.</summary>
         public static void Tick()
         {
-            if (_pendingRequests.Count == 0) return;
-            if (NetGameplaySyncBridge.BossMode != NetMode.Host) { _pendingRequests.Clear(); return; }
-            TickPendingRequests();
+            if (NetGameplaySyncBridge.BossMode != NetMode.Host)
+            {
+                _pendingRequests.Clear();
+                return;
+            }
+            if (_pendingRequests.Count > 0) TickPendingRequests();
+            if (_hostCompanions.Count > 0) TickRepoint();
         }
 
         private static void TickPendingRequests()
         {
+            // Nothing is spawned while the host is loading: the level being built is not yet the one the run context
+            // names, and a unit placed now lands in the level being torn down. Requests keep waiting, unexpired.
+            if (!IsHostLevelLive()) return;
+
             float now = Time.realtimeSinceStartup;
             for (int i = _pendingRequests.Count - 1; i >= 0; i--)
             {
                 var p = _pendingRequests[i];
                 bool expired = now >= p.Deadline;
-                bool sameLevel = IsHostInLevel(p.Request);
-                if (!sameLevel)
+                if (!IsHostInLevel(p.Request, out string hostLevelKey))
                 {
                     if (!expired) continue;
                     _pendingRequests.RemoveAt(i);
@@ -201,7 +203,7 @@ namespace SULFURTogether.Networking.Gameplay
                     continue;
                 }
 
-                Player? standIn = FindStandInPlayer(p.PeerId);
+                Unit? standInUnit = FindStandIn(p.PeerId, out Player? standIn);
                 Player? spawner = standIn;
                 if (spawner == null)
                 {
@@ -211,8 +213,23 @@ namespace SULFURTogether.Networking.Gameplay
                 }
 
                 _pendingRequests.RemoveAt(i);
+                string countKey = p.PeerId + "|" + hostLevelKey;
+                _spawnedPerPeerLevel.TryGetValue(countKey, out int already);
+                if (already >= MaxCompanionsPerPeerPerLevel)
+                {
+                    _hostRequestsRejected++;
+                    Plugin.Log.Warn($"[Companion] CMP-2 host refused a companion for peer={p.PeerId} {p.Request.ToCompact()}: per-level limit");
+                    continue;
+                }
+
                 if (!InvokeSpawnCompanion(spawner, new UnitId((ushort)p.Request.UnitIdValue))) continue;
-                if (standIn != null) _hostSpawnedForPeer++;
+                if (_spawnedPerPeerLevel.Count > 256) _spawnedPerPeerLevel.Clear(); // old levels; never let this grow
+                _spawnedPerPeerLevel[countKey] = already + 1;
+                if (standInUnit != null)
+                {
+                    _hostSpawnedForPeer++;
+                    NoteStandIn(standInUnit, p.PeerId);
+                }
                 else
                 {
                     _hostSpawnedFallback++;
@@ -222,32 +239,154 @@ namespace SULFURTogether.Networking.Gameplay
             }
         }
 
-        private static bool IsHostInLevel(NetCompanionSpawnRequest req)
+        private static int CountPending(string peerId)
         {
+            int n = 0;
+            for (int i = 0; i < _pendingRequests.Count; i++)
+                if (string.Equals(_pendingRequests[i].PeerId, peerId, StringComparison.Ordinal)) n++;
+            return n;
+        }
+
+        private static bool IsHostLevelLive()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null) return false;
+            var state = gm.gameState;
+            return state != GameState.Loading && state != GameState.Uninitialized;
+        }
+
+        /// <summary>Whether the host stands in the level the request names; the seed must agree as well, present or
+        /// absent on both. <paramref name="hostLevelKey"/> is the host's own level, for counting.</summary>
+        private static bool IsHostInLevel(NetCompanionSpawnRequest req, out string hostLevelKey)
+        {
+            hostLevelKey = "";
             if (!NetBossEncounterManager.TryGetRunContext(out string chap, out int lvl, out bool hasSeed, out int seed)) return false;
             if (!string.Equals(chap, req.ChapterName, StringComparison.Ordinal) || lvl != req.LevelIndex) return false;
-            if (hasSeed && req.HasLevelSeed && seed != req.LevelSeed) return false;
+            if (hasSeed != req.HasLevelSeed || (hasSeed && seed != req.LevelSeed)) return false;
+            hostLevelKey = chap + ":" + lvl + ":" + (hasSeed ? seed : 0);
             return true;
         }
 
-        private static bool IsImpossibleCompanion(UnitId id)
+        // ------------------------------------------------------------------ what a lamp can summon
+
+        // The units Player.SpawnCompanionRoutine draws from: Black Guild Dogs, and the enemies of the environments the
+        // player has reached, less GameManager.impossibleCompanions. A client's progress is its own, so the host accepts
+        // the enemies of every environment rather than of the ones it has reached itself.
+        private static HashSet<ushort>? _lampCompanions;
+
+        private static bool IsLampCompanion(int unitIdValue)
         {
-            var list = GameManager.Instance != null ? GameManager.Instance.impossibleCompanions : null;
-            if (list == null) return false;
-            for (int i = 0; i < list.Count; i++)
-                if (list[i] == id) return true;
-            return false;
+            if (unitIdValue <= 0 || unitIdValue > ushort.MaxValue) return false;
+            var set = _lampCompanions ??= BuildLampCompanions();
+            if (set == null) return false;
+            return set.Contains((ushort)unitIdValue);
         }
 
-        /// <summary>The ghost <c>Player</c> standing for this peer on the host.</summary>
-        private static Player? FindStandInPlayer(string peerId)
+        private static HashSet<ushort>? BuildLampCompanions()
         {
-            object? unit;
+            var gm = GameManager.Instance;
+            var environments = gm != null ? gm.environmentsInOrder : null;
+            if (gm == null || environments == null) return null; // not cached; asked again next request
+
+            var set = new HashSet<ushort> { UnitIds.BlackGuildDog.value };
+            foreach (WorldEnvironmentIds env in Enum.GetValues(typeof(WorldEnvironmentIds)))
+            {
+                UnitId[]? enemies = environments.GetMetadata(env).availableEnemiesReadOnly;
+                if (enemies == null) continue;
+                for (int i = 0; i < enemies.Length; i++) set.Add(enemies[i].value);
+            }
+            var impossible = gm.impossibleCompanions;
+            if (impossible != null)
+                for (int i = 0; i < impossible.Count; i++) set.Remove(impossible[i].value);
+            // Belt and braces: a boss among an environment's enemies would never be a companion.
+            set.RemoveWhere(v =>
+            {
+                UnitSO? so = new UnitId(v).GetAsset();
+                return so == null || so.unitType.HasFlag(UnitType.Boss);
+            });
+            Plugin.Log.Info($"[Companion] CMP-2 a lamp can summon {set.Count} kinds of unit");
+            return set;
+        }
+
+        // ------------------------------------------------------------------ stand-ins
+
+        /// <summary>The ghost unit standing for this peer on the host, and the ghost <c>Player</c> on it.</summary>
+        private static Unit? FindStandIn(string peerId, out Player? player)
+        {
+            player = null;
+            object? ghost;
             lock (RemotePlayerRegistryManager.GhostUnitsByPeer)
-                RemotePlayerRegistryManager.GhostUnitsByPeer.TryGetValue(peerId, out unit);
-            if (unit is not Component c || c == null) return null;
-            var player = c.GetComponent<Player>();
-            return player != null ? player : null;
+                RemotePlayerRegistryManager.GhostUnitsByPeer.TryGetValue(peerId, out ghost);
+            if (ghost is not Unit unit || unit == null) return null;
+            var p = unit.GetComponent<Player>();
+            if (p == null) return null;
+            player = p;
+            return unit;
+        }
+
+        // ------------------------------------------------------------------ keep following a rebuilt stand-in
+
+        // The follow step reads whoever applied the companion's Charmed status. A stand-in is destroyed and built anew
+        // when its client goes down, goes stale, or the host loads, and a companion charmed to the old one stands
+        // still. So every stand-in a companion was charmed to is remembered, and a companion whose charmer is gone is
+        // charmed to that peer's current stand-in the same way Player.SpawnCompanion did it. Remembered by reference:
+        // a destroyed object's GetInstanceID() is 0 on this engine (it reads through the native object), and Unity's
+        // Equals calls every destroyed object equal.
+        private static readonly List<Unit> _hostCompanions = new List<Unit>();
+        private static readonly Dictionary<Unit, string> _peerByStandIn = new Dictionary<Unit, string>(ByReference.Instance);
+        private static float _nextRepointAt;
+        private const float RepointInterval = 0.5f;
+        private const float CharmForever = 1E+13f; // the value Player.SpawnCompanion sets
+
+        private static void NoteStandIn(Unit standIn, string peerId)
+        {
+            if (_peerByStandIn.Count > 256) _peerByStandIn.Clear(); // a few per client per level; never let this grow
+            _peerByStandIn[standIn] = peerId;
+        }
+
+        private sealed class ByReference : IEqualityComparer<Unit>
+        {
+            public static readonly ByReference Instance = new ByReference();
+            public bool Equals(Unit? x, Unit? y) => ReferenceEquals(x, y);
+            public int GetHashCode(Unit obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
+
+        /// <summary>HOST: a lamp companion was spawned (RuntimeSpawnManager.OnUnitSpawned). The host's own companions are
+        /// listed too; their charmer is the host's player, which is never a remembered stand-in.</summary>
+        public static void OnHostCompanionSpawned(object spawnedUnit)
+        {
+            if (spawnedUnit is not Unit unit || unit == null) return;
+            if (_hostCompanions.Count > 128) _hostCompanions.RemoveAll(u => u == null);
+            _hostCompanions.Add(unit);
+        }
+
+        private static void TickRepoint()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < _nextRepointAt) return;
+            _nextRepointAt = now + RepointInterval;
+            if (!IsHostLevelLive()) return;
+
+            for (int i = _hostCompanions.Count - 1; i >= 0; i--)
+            {
+                Unit companion = _hostCompanions[i];
+                if (companion == null || companion.UnitState == UnitState.Dead) { _hostCompanions.RemoveAt(i); continue; }
+                if (!companion.TryGetUnitThatAppliedStatus(EntityAttributes.NegativeEffect_Charmed, out Unit charmer)) continue;
+                if (charmer != null || ReferenceEquals(charmer, null)) continue; // charmer alive, or never set
+                if (!_peerByStandIn.TryGetValue(charmer, out string peerId)) continue;
+
+                Unit? standIn = FindStandIn(peerId, out _);
+                if (standIn == null) continue; // the client's stand-in is not back yet
+                try
+                {
+                    companion.RegisterAppliedStatus(EntityAttributes.NegativeEffect_Charmed, standIn);
+                    companion.Stats.SetStatus(EntityAttributes.NegativeEffect_Charmed, CharmForever);
+                    NoteStandIn(standIn, peerId);
+                    _hostCompanionsRepointed++;
+                    if (LogOn) Plugin.Log.Info($"[Companion] CMP-2 {companion.name} follows peer={peerId}'s rebuilt stand-in");
+                }
+                catch (Exception ex) { Plugin.Log.Warn($"[Companion] CMP-2 re-charming {companion.name} failed: {ex.GetType().Name}: {ex.Message}"); }
+            }
         }
 
         private static MethodInfo? _spawnCompanion; // Player.SpawnCompanion(UnitId) : void (private, async void)
@@ -323,80 +462,6 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { Plugin.Log.Warn($"[Companion] FFA-1 ally presentation failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
-        // ================================================================== FFA-1 host: who raised this ally
-
-        // The juggle that raises a Foul Fate ally is counted on the corpse across many hits, from any player, and the
-        // ally rises later from Npc.Update. The last Foul Fate hit decides whom it follows: a client's hit is settled
-        // inside RemoteHitResolver, which names the client; any other hit is the host's own.
-        private static readonly Dictionary<int, string> _foulHitterByCorpse = new Dictionary<int, string>();
-
-        private sealed class PendingFoulCharm { public ushort UnitIdValue; public string PeerId = ""; public float At; }
-        private static readonly List<PendingFoulCharm> _pendingFoulCharm = new List<PendingFoulCharm>();
-        private const float PendingFoulCharmTtl = 10f;
-
-        // Ally instance id → the stand-in unit its charm points at.
-        private static readonly Dictionary<int, Unit> _charmRedirect = new Dictionary<int, Unit>();
-
-        private static string? _explodingCorpsePeer;
-
-        /// <summary>HOST: a Foul Fate hit landed on a dead unit.</summary>
-        public static void NoteHostFoulFateHit(Npc corpse)
-        {
-            if (corpse == null) return;
-            if (_foulHitterByCorpse.Count > 512) _foulHitterByCorpse.Clear(); // bodies are collected; never let this grow
-            _foulHitterByCorpse[corpse.GetInstanceID()] = RemoteHitResolver.RemotePeerId ?? "";
-        }
-
-        /// <summary>HOST: a corpse is about to burst into an ally (GameManager.FoulFateExplode prefix).</summary>
-        public static void BeginHostFoulFateExplode(Npc corpse)
-        {
-            _explodingCorpsePeer = null;
-            if (corpse != null && _foulHitterByCorpse.TryGetValue(corpse.GetInstanceID(), out var peer))
-            {
-                _foulHitterByCorpse.Remove(corpse.GetInstanceID());
-                _explodingCorpsePeer = peer;
-            }
-        }
-
-        public static void EndHostFoulFateExplode() => _explodingCorpsePeer = null;
-
-        /// <summary>HOST: SpawnTimedAlly is starting the ally's spawn. Remembers whom it is for until the unit exists.
-        /// </summary>
-        public static void NoteHostFoulAllySpawnStarting(UnitId unitId)
-        {
-            string peer = _explodingCorpsePeer ?? "";
-            if (string.IsNullOrEmpty(peer)) return; // the host's own: vanilla's charm is already right
-            float now = Time.realtimeSinceStartup;
-            _pendingFoulCharm.RemoveAll(e => now - e.At > PendingFoulCharmTtl);
-            _pendingFoulCharm.Add(new PendingFoulCharm { UnitIdValue = unitId.value, PeerId = peer, At = now });
-        }
-
-        /// <summary>HOST: the ally unit exists (RuntimeSpawnManager.OnUnitSpawned, inside SpawnUnit — before
-        /// SpawnTimedAlly's continuation applies the Foul Fate status, whose effect charms it).</summary>
-        public static void OnHostFoulAllySpawned(object spawnedUnit, object unitSO)
-        {
-            try
-            {
-                if (spawnedUnit is not Unit unit || unit == null || unitSO is not UnitSO so) return;
-                float now = Time.realtimeSinceStartup;
-                for (int i = 0; i < _pendingFoulCharm.Count; i++)
-                {
-                    var e = _pendingFoulCharm[i];
-                    if (e.UnitIdValue != so.id.value || now - e.At > PendingFoulCharmTtl) continue;
-                    _pendingFoulCharm.RemoveAt(i);
-                    Unit? standIn = RemoteHitResolver.ResolvePeerUnit(e.PeerId);
-                    if (standIn != null)
-                    {
-                        _charmRedirect[unit.GetInstanceID()] = standIn;
-                        _foulAlliesRedirected++;
-                        if (LogOn) Plugin.Log.Info($"[Companion] FFA-1 ally {unit.name} was raised by peer={e.PeerId}; it follows that player");
-                    }
-                    return;
-                }
-            }
-            catch (Exception ex) { Plugin.Log.Warn($"[Companion] FFA-1 OnHostFoulAllySpawned failed: {ex.GetType().Name}: {ex.Message}"); }
-        }
-
         // Stand-in capsule radius by unit instance id. Read once per stand-in, since the follow step runs every frame.
         private static readonly Dictionary<int, float> _ownerRadius = new Dictionary<int, float>();
         private const float DefaultOwnerRadius = 0.4f;
@@ -430,16 +495,6 @@ namespace SULFURTogether.Networking.Gameplay
             float far = near + 4f;
             if (distance < near)      agent.SetDestination(ownerPos - toOwner.normalized * near);
             else if (distance > far)  agent.SetDestination(ownerPos + toOwner.normalized * near);
-        }
-
-        /// <summary>HOST: Npc.ApplyForcedCharmed prefix. Swaps the charm owner of a client-raised ally to that client's
-        /// stand-in. Kept for the ally's life, since the effect re-applies the charm.</summary>
-        public static void RedirectHostCharm(Npc npc, ref Unit charmingOwner)
-        {
-            if (_charmRedirect.Count == 0 || npc == null) return;
-            if (!_charmRedirect.TryGetValue(npc.GetInstanceID(), out var standIn)) return;
-            if (standIn == null) { _charmRedirect.Remove(npc.GetInstanceID()); return; }
-            charmingOwner = standIn;
         }
     }
 }

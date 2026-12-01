@@ -182,8 +182,8 @@ namespace SULFURTogether.Networking.Gameplay
                 // its own divergent unit.
                 if (src == null && _hostDeathSpawnDepth > 0 && DeathSpawnEnabled) { src = "DeathSpawn"; DeathSpawnHostBroadcast++; }
                 if (src == null) return; // not a tracked runtime spawn
-                if (string.Equals(src, CompanionSyncManager.FoulFateAllySource, StringComparison.Ordinal))
-                    CompanionSyncManager.OnHostFoulAllySpawned(spawnedUnit, unitSO); // FFA-1: whom the ally follows
+                if (string.Equals(src, CompanionSyncManager.PlayerCompanionSource, StringComparison.Ordinal))
+                    CompanionSyncManager.OnHostCompanionSpawned(spawnedUnit); // CMP-2: kept following a rebuilt stand-in
                 BroadcastHostRuntimeSpawn(spawnedUnit, unitSO, position, src);
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] OnUnitSpawned failed: {ex.GetType().Name}: {ex.Message}"); }
