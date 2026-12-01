@@ -29,10 +29,13 @@ the fields that actually round-trip on re-pickup (`InventoryItem.Setup`): `ItemI
 `Durability`+`Experience` survive `ItemStats.LoadAttributesFromData`; everything else is rebuilt from
 attachments/enchantments/caliber. Plus the world `Position` and scene context for gating.
 
-WID-4 adds `InventoryData.identifier`, verbatim (codec v2, at most 32,768 characters; an over-long one is sent
-empty with a warning on the dropping peer, and a packet carrying one is refused). The game reads it only for a legacy
+WID-4 adds `InventoryData.identifier`, verbatim (codec v2, at most 32,768 UTF-8 bytes; one that is longer or
+not valid UTF-16 is sent empty with a warning on the dropping peer, and a packet carrying one is refused). The game reads it only for a legacy
 save whose item id is missing, so on a live item it is free text that mods use to keep state with the item; the More
 RPG mod stores an item's whole roll there. Without it every dropped item reached the other players without its roll.
+The string is passed on unchecked apart from that bound: another player's drop can carry any text into this
+field, and a mod reading it must treat it as untrusted. That grants nothing new, since a peer already chooses
+the item id and attributes of its own drops.
 
 ## Flow
 
@@ -52,7 +55,11 @@ Removed:        every peer enqueues; next NetService Tick → taker runs vanilla
 WID-5: the taker used to add the item with a bare `ItemGrid.AddItem(data)`. `ExecutePickup` is the call a pickup
 commits in, and mods key off it: the More RPG mod hands a world pickup's roll to the new item only while
 `ExecutePickup` runs, so with shared loot every taken item got a third, unseen roll. If the method cannot be found the
-taker falls back to `AddItem`. A full bag still loses the item, as before.
+taker falls back to `AddItem`. A full bag still loses the item, as before. Whether the item went in is read from
+the registry, not from the return value: vanilla calls `RemovePickup` (whose prefix unregisters the pickup) only
+after `AddItem` accepted it, which also holds when something later in `ExecutePickup` throws. One visible
+difference: when the host takes a pickup its own container spawned, the container plays its "PickItem"
+animation, as in single player.
 
 `MatchesScene` (chapter|level|seed) gates cross-level spawns; `_deadKeys` drops out-of-order spawns for an
 already-taken pickup; registry cleared on `GoToLevel`/`ClearLevel` (alongside the Breakable registry).

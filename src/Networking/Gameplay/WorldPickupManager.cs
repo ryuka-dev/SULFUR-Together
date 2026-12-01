@@ -317,27 +317,25 @@ namespace SULFURTogether.Networking.Gameplay
 
             if (iAmTaker && e != null && e.ItemSO != null)
             {
-                if (TryExecuteGrantedTake(p, out bool received))
+                GrantedTake outcome = ExecuteGrantedTake(p);
+                if (outcome != GrantedTake.NotInvoked)
                 {
-                    if (received)
+                    // Vanilla calls RemovePickup only after AddItem accepted the item, and the RemovePickup prefix takes
+                    // the pickup out of this registry. That is the exact sign the item reached the bag, also when
+                    // something later in ExecutePickup threw. (Not activeSelf: room culling deactivates pickups too.)
+                    bool vanillaRemoved = !_byPickup.ContainsKey(p);
+                    if (vanillaRemoved)
                     {
-                        // Vanilla already took it out of the world (RemovePickup); what its callers do next is drop it
-                        // from the interaction lists, which is all that is left here.
+                        // What vanilla's callers do next is drop it from the interaction lists; that is all that is left.
                         RemoveFromInteractionLists(p);
-                        UnregisterPickup(p);
                         if (Plugin.Cfg.LogWorldItemDropSync.Value)
                             NetLogger.Info($"[WorldPickup] taker received '{e.ItemSO.name}' (key={key})");
                         return;
                     }
-                    NetLogger.Warn($"[WorldPickup] taker bag full — item '{e.ItemSO.name}' lost (key={key})");
-                    if (!p.gameObject.activeSelf)
-                    {
-                        // ExecutePickup threw after vanilla had already returned the pickup to the pool; returning it
-                        // again would hand the pool the same instance twice.
-                        RemoveFromInteractionLists(p);
-                        UnregisterPickup(p);
-                        return;
-                    }
+                    if (outcome == GrantedTake.Threw)
+                        NetLogger.Warn($"[WorldPickup] ExecutePickup threw before it took the pickup; '{e.ItemSO.name}' may not have reached the bag and is removed (key={key})");
+                    else
+                        NetLogger.Warn($"[WorldPickup] taker bag full — item '{e.ItemSO.name}' lost (key={key})");
                 }
                 else
                 {
@@ -368,15 +366,21 @@ namespace SULFURTogether.Networking.Gameplay
         /// ExecutePickup prefix must not route it back into arbitration.</summary>
         internal static bool IsExecutingGrantedTake(Pickup p) => p != null && ReferenceEquals(p, _grantedTake);
 
-        /// <summary>Run vanilla ExecutePickup for a take the host granted to this peer.</summary>
-        /// <param name="received">Its result: true when the item went into the bag (and vanilla removed the pickup).
-        /// </param>
-        /// <returns>False when ExecutePickup could not be invoked at all; the caller falls back to AddItem.</returns>
-        private static bool TryExecuteGrantedTake(Pickup p, out bool received)
+        private enum GrantedTake
         {
-            received = false;
+            /// <summary>ExecutePickup could not be called; the caller falls back to AddItem.</summary>
+            NotInvoked,
+            /// <summary>It returned (true or false; the registry says whether the item went in).</summary>
+            Returned,
+            /// <summary>It threw. The item went in only if vanilla got as far as RemovePickup.</summary>
+            Threw,
+        }
+
+        /// <summary>Run vanilla ExecutePickup for a take the host granted to this peer.</summary>
+        private static GrantedTake ExecuteGrantedTake(Pickup p)
+        {
             var im = StaticInstance<InteractionManager>.Instance;
-            if (im == null) return false;
+            if (im == null) return GrantedTake.NotInvoked;
             if (!_executePickupResolved)
             {
                 _executePickupResolved = true;
@@ -384,21 +388,21 @@ namespace SULFURTogether.Networking.Gameplay
                 if (_executePickup == null)
                     NetLogger.Warn("[WorldPickup] InteractionManager.ExecutePickup(Pickup) not found; a taker receives the item through AddItem");
             }
-            if (_executePickup == null) return false;
+            if (_executePickup == null) return GrantedTake.NotInvoked;
 
             _grantedTake = p;
             try
             {
-                received = _executePickup.Invoke(im, new object[] { p }) is bool b && b;
-                return true;
+                _executePickup.Invoke(im, new object[] { p });
+                return GrantedTake.Returned;
             }
             catch (Exception ex)
             {
-                // Thrown from inside the game's pickup. Whether the item reached the bag is unknown, so do not add it
-                // a second time; report it as not received, which removes the pickup like a full bag does.
+                // Thrown from inside the game's pickup (or another mod's patch on it). The item is not added a second
+                // way: if the throw came between AddItem and RemovePickup it is already in the bag.
                 Exception inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
                 NetLogger.Warn($"[WorldPickup] granted take threw in ExecutePickup: {inner.GetType().Name}: {inner.Message}");
-                return true;
+                return GrantedTake.Threw;
             }
             finally { _grantedTake = null; }
         }
@@ -769,10 +773,13 @@ namespace SULFURTogether.Networking.Gameplay
                 }
 
                 string identifier = d.identifier ?? "";
-                if (identifier.Length > NetWorldPickupSpawn.MaxIdentifierLength)
+                if (!NetWorldPickupSpawn.IdentifierFitsWire(identifier, out int bytes))
                 {
-                    NetLogger.Warn($"[WorldPickup] key={owner}#{seq} item={p.ItemSO.name}: identifier is {identifier.Length} chars, " +
-                                   $"over {NetWorldPickupSpawn.MaxIdentifierLength}; other players get the item without it");
+                    // Sent without it rather than not at all: an over-long or invalid string would make the write throw,
+                    // and the drop would then exist on this machine only.
+                    NetLogger.Warn($"[WorldPickup] key={owner}#{seq} item={p.ItemSO.name}: identifier ({identifier.Length} chars, " +
+                                   $"{bytes} bytes) is invalid UTF-16 or over {NetWorldPickupSpawn.MaxIdentifierBytes} bytes; " +
+                                   "other players get the item without it");
                     identifier = "";
                 }
                 msg.Identifier = identifier;

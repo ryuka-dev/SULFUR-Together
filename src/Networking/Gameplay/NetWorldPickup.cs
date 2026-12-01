@@ -60,9 +60,23 @@ namespace SULFURTogether.Networking.Gameplay
         /// More RPG mod stores an item's whole roll there). Not carrying it rebuilt every dropped item without it.</summary>
         public string   Identifier     { get; set; } = "";
 
-        /// <summary>Upper bound on <see cref="Identifier"/>. Generous next to what a mod stores per item, and well inside
-        /// what one string on the wire can hold.</summary>
-        public const int MaxIdentifierLength = 32768;
+        /// <summary>Upper bound on <see cref="Identifier"/>, in UTF-8 bytes. A string on the wire carries its byte count
+        /// in a ushort and its encoder refuses lone surrogates, so the limit is on bytes, not characters; this one is
+        /// generous next to what a mod stores per item and well under that ushort.</summary>
+        public const int MaxIdentifierBytes = 32768;
+
+        private static readonly System.Text.UTF8Encoding StrictUtf8 = new System.Text.UTF8Encoding(false, true);
+
+        /// <summary>Whether this identifier can travel: valid UTF-8 and within <see cref="MaxIdentifierBytes"/>.</summary>
+        public static bool IdentifierFitsWire(string? identifier, out int byteCount)
+        {
+            byteCount = 0;
+            if (string.IsNullOrEmpty(identifier)) return true;
+            if (identifier!.Length > MaxIdentifierBytes) { byteCount = identifier.Length; return false; } // ≥ 1 byte per char
+            try { byteCount = StrictUtf8.GetByteCount(identifier); }
+            catch (System.Text.EncoderFallbackException) { return false; }
+            return byteCount <= MaxIdentifierBytes;
+        }
 
         public float SentAt { get; set; }
 

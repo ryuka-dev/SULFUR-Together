@@ -3081,8 +3081,8 @@ namespace SULFURTogether.Networking
             }
             catch (Exception ex)
             {
-                if (Plugin.Cfg.EnableDebugLog.Value)
-                    NetLogger.Debug($"[WorldPickup] spawn send failed: {ex.Message}");
+                // Not a debug detail: a drop that fails to send exists on this machine only.
+                NetLogger.Warn($"[WorldPickup] spawn send failed key={msg.Key}: {ex.GetType().Name}: {ex.Message}");
             }
         }
 

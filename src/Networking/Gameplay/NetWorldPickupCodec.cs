@@ -47,7 +47,7 @@ namespace SULFURTogether.Networking.Gameplay
                 for (int i = 0; i < n; i++) { w.Put(ids[i]); w.Put(vals[i]); }
 
                 string identifier = m.Identifier ?? "";
-                w.Put(identifier.Length <= NetWorldPickupSpawn.MaxIdentifierLength ? identifier : "");
+                w.Put(NetWorldPickupSpawn.IdentifierFitsWire(identifier, out _) ? identifier : "");
             }
 
             w.Put(m.SentAt);
@@ -93,7 +93,7 @@ namespace SULFURTogether.Networking.Gameplay
                     // Refused rather than blanked when over-long: a blank identifier would silently strip whatever
                     // the dropping peer's item carried, which is the defect this field exists to fix.
                     string identifier = r.GetString();
-                    if (identifier == null || identifier.Length > NetWorldPickupSpawn.MaxIdentifierLength) return false;
+                    if (identifier == null || !NetWorldPickupSpawn.IdentifierFitsWire(identifier, out _)) return false;
                     m.Identifier = identifier;
                 }
 
