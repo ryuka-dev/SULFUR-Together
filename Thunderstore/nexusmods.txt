@@ -4,7 +4,7 @@ Co-op multiplayer for [b]SULFUR[/b].
 
 [b]Language:[/b] [b]English[/b] · [url=#简体中文]简体中文[/url] · [url=#日本語]日本語[/url]
 
-> [b]Version 1.10.2.[/b] Built for [b]SULFUR 1.0.7[/b]; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
+> [b]Version 1.11.0.[/b] Built for [b]SULFUR 1.0.7[/b]; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
 
 [line]
 
@@ -446,6 +446,38 @@ SULFUR Together は他のMODを同期しません。他のMODが追加した内�
 
 [font=Arial Black][color=DarkOrange][size=5][b]Changelog[/b][/size][/color][/font]
 
+[color=RoyalBlue][b]1.11.0 — Dark Lamp companions, Foul Fate allies, More RPG items[/b][/color]
+
+Three things that only one player could see, two of them reported by players.
+
+**1.11.0 is still built for SULFUR 1.0.7, but the network protocol changed (46 to 47), so everyone must update to
+1.11.0 together.**
+
+[b]Fixed:[/b]
+[list]
+[*][b]Companions from the Dark Lamp only showed up for the player carrying it.[/b] Everyone sees them now, and a client's[/*]
+[/list]
+  companion follows that client, also after the client goes down and gets back up.
+[list]
+[*][b]Allies raised with the Foul Fate scroll only existed on the screen of the player who raised them.[/b] The body now[/*]
+[/list]
+  bursts and the ally rises for everyone, whoever landed the hits.
+[list]
+[*][b]Items dropped for a teammate lost their More RPG Sulfur rolls.[/b] A dropped item now arrives with everything[/*]
+[/list]
+  other mods have stored on it. Picking up a teammate's drop also goes through the game's normal pickup now, so mods
+  that react to pickups see it.
+
+[b]Known limits:[/b]
+[list]
+[*]With shared loot on, an item that's still lying on the ground can show different More RPG rolls on each player's[/*]
+[/list]
+  screen, and whoever picks it up gets the rolls they saw. Fixing that needs a change in More RPG Sulfur, and we've
+  asked its author about it.
+[list]
+[*]Companions and allies that were already out before you joined the level aren't sent to you.[/*]
+[*]Only tested with two players on one machine.[/*]
+[/list]
 [color=RoyalBlue][b]1.10.2 — Three-player fixes, a quieter log[/b][/color]
 
 Fixes from a three-player group's reports, and a cleanup of the log file.

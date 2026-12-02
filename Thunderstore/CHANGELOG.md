@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.11.0 — Dark Lamp companions, Foul Fate allies, More RPG items
+
+Three things that only one player could see, two of them reported by players.
+
+**1.11.0 is still built for SULFUR 1.0.7, but the network protocol changed (46 to 47), so everyone must update to
+1.11.0 together.**
+
+**Fixed:**
+- **Companions from the Dark Lamp only showed up for the player carrying it.** Everyone sees them now, and a client's
+  companion follows that client, also after the client goes down and gets back up.
+- **Allies raised with the Foul Fate scroll only existed on the screen of the player who raised them.** The body now
+  bursts and the ally rises for everyone, whoever landed the hits.
+- **Items dropped for a teammate lost their More RPG Sulfur rolls.** A dropped item now arrives with everything
+  other mods have stored on it. Picking up a teammate's drop also goes through the game's normal pickup now, so mods
+  that react to pickups see it.
+
+**Known limits:**
+- With shared loot on, an item that's still lying on the ground can show different More RPG rolls on each player's
+  screen, and whoever picks it up gets the rolls they saw. Fixing that needs a change in More RPG Sulfur, and we've
+  asked its author about it.
+- Companions and allies that were already out before you joined the level aren't sent to you.
+- Only tested with two players on one machine.
+
 ## 1.10.2 — Three-player fixes, a quieter log
 
 Fixes from a three-player group's reports, and a cleanup of the log file.
