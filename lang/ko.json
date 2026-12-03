@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "변이된 적이 두 배로 늘어납니다. 다음 레벨부터 적용됩니다. 호스트의 설정이 세션 전체에 적용됩니다." },
     { "key": "connect.sessionValue", "value": "호스트 설정: {state}" },
     { "key": "teamMarks.hint.title", "value": "협공 표식" },
-    { "key": "teamMarks.hint.body", "value": "해골은 팀원이 공격 중인 적을 표시합니다. 함께 공격하세요: 표식 1개는 피해 +50%, 2개는 +75%." }
+    { "key": "teamMarks.hint.body", "value": "해골은 팀원이 공격 중인 적을 표시합니다. 함께 공격하세요: 표식 1개는 피해 +50%, 2개는 +75%." },
+    { "key": "give.dropValue", "value": "{amount} 버리기" },
+    { "key": "give.dropAll", "value": "모두 버리기" }
   ]
 }

@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Il doppio dei nemici è mutato. Ha effetto dal livello successivo. L'impostazione dell'host si applica all'intera sessione." },
     { "key": "connect.sessionValue", "value": "Impostazione dell'host: {state}" },
     { "key": "teamMarks.hint.title", "value": "Marchi di squadra" },
-    { "key": "teamMarks.hint.body", "value": "Un teschio segnala un nemico che un compagno sta colpendo. Colpiscilo anche tu: un marchio dà +50% di danni, due danno +75%." }
+    { "key": "teamMarks.hint.body", "value": "Un teschio segnala un nemico che un compagno sta colpendo. Colpiscilo anche tu: un marchio dà +50% di danni, due danno +75%." },
+    { "key": "give.dropValue", "value": "Lascia {amount}" },
+    { "key": "give.dropAll", "value": "Lascia tutto" }
   ]
 }

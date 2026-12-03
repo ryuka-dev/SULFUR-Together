@@ -98,6 +98,43 @@ mid-glide, back to zero at the target — capped at `0.4 m`). Deliberately not u
 (the owner still settles the one authoritative position); a re-settle simply retargets the glide from the current
 spot. Single-player is untouched (no session → no settle messages → no glides).
 
+## Ammo and money parcels (GV-1, GV-2, issue #31)
+
+Ammo and money are counters (`EntityStats` world resources), not bag items, so there is nothing for the game to
+drop. Its pickups for them (`Ammo_*`, `Currency_*`) are auto-consumed through `ItemGrid.AddItem` →
+`Unit.ConsumeItem` → `TryConsumeResource`, which credits the fixed `resourceOnConsume` amount of the item and never
+reads the pickup's `InventoryData`: an `Ammo_12Ga` pickup is always 12 shells.
+
+**Parcel.** One of those vanilla pickups, spawned the way `InventoryItem.DropFromPlayer` drops a bag item (at
+`GeometryHitDirectionLooking()`, with an `InventoryData`), whose `identifier` is `SULFURTogether.ResourceParcel/1`
+and whose `quantity` is the exact amount. Ammo uses its box; money the largest of coin, twenny, bill and grand that
+is no more than the amount. Carrying an `InventoryData` makes it a player drop, so it is mirrored and arbitrated as
+above in every loot mode, with no new message: `quantity` and `identifier` were already on the wire. Protocol 47 → 48
+because an end on 47 would pay a parcel out as the box's fixed amount.
+
+**Taking it** (`ResourceParcelPatches`, prefix on `ItemGrid.AddItem(ItemDefinition, bool, bool, InventoryData)`):
+for the player's own grid and an item with the marker, `ResourceParcels.Receive` credits the exact amount up to the
+backpack limit (the bound `TryConsumeResource` applies, without Endless mode's ammo multiplier, so passing ammo
+back and forth makes none), shows the game's pickup note with that amount, and drops what did not fit as a new
+parcel on the next frame. The marker alone decides: a malformed parcel credits nothing rather than a box's worth.
+This holds without a session too, so a parcel left on the ground after one ends still pays its amount.
+
+**The dropper does not pull it back.** Every ammo and money pickup slides toward the nearest player and is taken on
+touch, and the dropper is that player when it lands. `ResourceParcels.TryDrop` sets the pickup's
+`delayedStartTime` to +infinity on the dropper's machine, which is the game's own "not yet" for the moving-pickup
+step (slide, auto-take); pressing interact still takes it back, since selection does not read the delay. Every
+other machine's mirror is an ordinary pickup.
+
+**Giving** (`ResourceGiveGesture`, postfixes on `ResourceDisplayEntry`): at the stash the inventory's ammo and money
+rows deposit (left click 50, hold to repeat, right click all; gamepad use / use-all). Everywhere else they do
+nothing. In a session, with the inventory open and no service station, the same inputs give: pressing takes one
+step off the backpack counter (a box's worth of ammo, 100 money), holding adds a step every 0.1 s, releasing drops
+everything taken as one parcel; right click drops the whole counter. However the gesture ends (release, inventory
+closed, station opened, session over) what was taken is dropped, and refunded if the drop fails. Only the backpack
+counter is given; stash money stays in the stash. The row's tooltip gets two lines in the game's deposit style
+(`give.dropValue`, `give.dropAll`). What can be given is read from the data: `depositable`, not `onlyInStash`, and
+some auto-consumed pickup grants it, which is the six ammo types and money.
+
 ## Files
 
 | File | Role |
@@ -107,6 +144,9 @@ spot. Single-player is untouched (no session → no settle messages → no glide
 | `Gameplay/NetWorldPickupCodec.cs` | wire codecs (manual) |
 | `Gameplay/WorldPickupManager.cs` | registry, capture/mirror, take arbitration, deferred removal, settle tracking + `ApplySettle`, spawn separation, `Tick`, `Clear` |
 | `Patches/PickupPatches.cs` | `InteractionManager.SpawnPickup` postfix (capture + separation) / `ExecutePickup` prefix / `RemovePickup` prefix |
+| `Gameplay/ResourceParcels.cs` | GV-1 ammo and money parcels: drop, exact credit, remainder re-drop (`Tick` from `Plugin.Update`) |
+| `Patches/ResourceParcelPatches.cs` | `ItemGrid.AddItem` prefix: a parcel pays its amount |
+| `UI/ResourceGiveGesture.cs`, `Patches/ResourceGivePatches.cs` | GV-2 the inventory's ammo and money rows give in a session |
 | `NetService.cs` | broadcast/send/handle/relay + dispatch + `Tick` drain + `LocalPeerId` |
 | `NetGameplaySyncBridge` | `IsHost` / `LocalPeerId` / report methods |
 | `NetHandshake` | `ProtocolVersion 3` (WID-2 added `WorldPickupSettle`) |

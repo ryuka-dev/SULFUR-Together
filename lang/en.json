@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Twice as many enemies are mutated. Takes effect from the next level. The host's setting applies to the whole session." },
     { "key": "connect.sessionValue", "value": "Host's setting: {state}" },
     { "key": "teamMarks.hint.title", "value": "Team marks" },
-    { "key": "teamMarks.hint.body", "value": "A skull marks an enemy a teammate is hitting. Hit it too: one mark gives +50% damage, two give +75%." }
+    { "key": "teamMarks.hint.body", "value": "A skull marks an enemy a teammate is hitting. Hit it too: one mark gives +50% damage, two give +75%." },
+    { "key": "give.dropValue", "value": "Drop {amount}" },
+    { "key": "give.dropAll", "value": "Drop all" }
   ]
 }

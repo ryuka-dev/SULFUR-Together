@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "El doble de enemigos están mutados. Se aplica desde el siguiente nivel. El ajuste del anfitrión se aplica a toda la sesión." },
     { "key": "connect.sessionValue", "value": "Ajuste del anfitrión: {state}" },
     { "key": "teamMarks.hint.title", "value": "Marcas de equipo" },
-    { "key": "teamMarks.hint.body", "value": "Una calavera marca a un enemigo que un compañero está atacando. Atácalo tú también: una marca da +50 % de daño y dos dan +75 %." }
+    { "key": "teamMarks.hint.body", "value": "Una calavera marca a un enemigo que un compañero está atacando. Atácalo tú también: una marca da +50 % de daño y dos dan +75 %." },
+    { "key": "give.dropValue", "value": "Soltar {amount}" },
+    { "key": "give.dropAll", "value": "Soltar todo" }
   ]
 }

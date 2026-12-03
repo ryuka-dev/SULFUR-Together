@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "O dobro de inimigos é mutado. Vale a partir do próximo nível. A configuração do anfitrião se aplica a toda a sessão." },
     { "key": "connect.sessionValue", "value": "Configuração do anfitrião: {state}" },
     { "key": "teamMarks.hint.title", "value": "Marcas de equipe" },
-    { "key": "teamMarks.hint.body", "value": "Uma caveira marca um inimigo que um colega está atacando. Ataque-o também: uma marca dá +50% de dano, duas dão +75%." }
+    { "key": "teamMarks.hint.body", "value": "Uma caveira marca um inimigo que um colega está atacando. Ataque-o também: uma marca dá +50% de dano, duas dão +75%." },
+    { "key": "give.dropValue", "value": "Largar {amount}" },
+    { "key": "give.dropAll", "value": "Largar tudo" }
   ]
 }

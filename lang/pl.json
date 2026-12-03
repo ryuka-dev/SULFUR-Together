@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Dwa razy więcej wrogów jest zmutowanych. Działa od następnego poziomu. Ustawienie hosta obowiązuje w całej sesji." },
     { "key": "connect.sessionValue", "value": "Ustawienie hosta: {state}" },
     { "key": "teamMarks.hint.title", "value": "Znaczniki drużyny" },
-    { "key": "teamMarks.hint.body", "value": "Czaszka oznacza wroga, którego atakuje towarzysz. Też go zaatakuj: jeden znacznik daje +50% obrażeń, dwa dają +75%." }
+    { "key": "teamMarks.hint.body", "value": "Czaszka oznacza wroga, którego atakuje towarzysz. Też go zaatakuj: jeden znacznik daje +50% obrażeń, dwa dają +75%." },
+    { "key": "give.dropValue", "value": "Upuść {amount}" },
+    { "key": "give.dropAll", "value": "Upuść wszystko" }
   ]
 }

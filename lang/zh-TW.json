@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "變異敵人的數量加倍。從下一關開始生效。主機的設定套用於整場連線。" },
     { "key": "connect.sessionValue", "value": "主機的設定：{state}" },
     { "key": "teamMarks.hint.title", "value": "合擊標記" },
-    { "key": "teamMarks.hint.body", "value": "骷髏標出了隊友正在攻擊的敵人。你也去打它：一個標記傷害 +50%，兩個標記 +75%。" }
+    { "key": "teamMarks.hint.body", "value": "骷髏標出了隊友正在攻擊的敵人。你也去打它：一個標記傷害 +50%，兩個標記 +75%。" },
+    { "key": "give.dropValue", "value": "丟棄 {amount}" },
+    { "key": "give.dropAll", "value": "全部丟棄" }
   ]
 }

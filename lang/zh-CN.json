@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "变异敌人的数量翻倍。从下一关开始生效。主机的设置将应用于整个会话。" },
     { "key": "connect.sessionValue", "value": "主机的设置：{state}" },
     { "key": "teamMarks.hint.title", "value": "合击标记" },
-    { "key": "teamMarks.hint.body", "value": "骷髅标出了队友正在攻击的敌人。你也攻击它：一个标记伤害 +50%，两个标记 +75%。" }
+    { "key": "teamMarks.hint.body", "value": "骷髅标出了队友正在攻击的敌人。你也攻击它：一个标记伤害 +50%，两个标记 +75%。" },
+    { "key": "give.dropValue", "value": "丢弃 {amount}" },
+    { "key": "give.dropAll", "value": "全部丢弃" }
   ]
 }

@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Dubbelt så många fiender är muterade. Gäller från nästa nivå. Värdens inställning gäller för hela sessionen." },
     { "key": "connect.sessionValue", "value": "Värdens inställning: {state}" },
     { "key": "teamMarks.hint.title", "value": "Lagmarkeringar" },
-    { "key": "teamMarks.hint.body", "value": "En dödskalle markerar en fiende som en lagkamrat anfaller. Träffa den du också: en markering ger +50 % skada, två ger +75 %." }
+    { "key": "teamMarks.hint.body", "value": "En dödskalle markerar en fiende som en lagkamrat anfaller. Träffa den du också: en markering ger +50 % skada, två ger +75 %." },
+    { "key": "give.dropValue", "value": "Släpp {amount}" },
+    { "key": "give.dropAll", "value": "Släpp allt" }
   ]
 }

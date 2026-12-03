@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Mutasyona uğramış düşman sayısı iki katına çıkar. Bir sonraki seviyeden itibaren geçerlidir. Sunucunun ayarı tüm oturuma uygulanır." },
     { "key": "connect.sessionValue", "value": "Sunucunun ayarı: {state}" },
     { "key": "teamMarks.hint.title", "value": "Takım işaretleri" },
-    { "key": "teamMarks.hint.body", "value": "Kafatası, bir takım arkadaşının saldırdığı düşmanı gösterir. Sen de vur: bir işaret %50, iki işaret %75 daha fazla hasar verir." }
+    { "key": "teamMarks.hint.body", "value": "Kafatası, bir takım arkadaşının saldırdığı düşmanı gösterir. Sen de vur: bir işaret %50, iki işaret %75 daha fazla hasar verir." },
+    { "key": "give.dropValue", "value": "{amount} bırak" },
+    { "key": "give.dropAll", "value": "Tümünü bırak" }
   ]
 }

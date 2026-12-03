@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Doppelt so viele Gegner sind mutiert. Gilt ab dem nächsten Level. Die Einstellung des Hosts gilt für die gesamte Sitzung." },
     { "key": "connect.sessionValue", "value": "Einstellung des Hosts: {state}" },
     { "key": "teamMarks.hint.title", "value": "Team-Markierungen" },
-    { "key": "teamMarks.hint.body", "value": "Ein Totenkopf markiert einen Gegner, den ein Mitspieler angreift. Greif ihn auch an: eine Markierung gibt +50 % Schaden, zwei geben +75 %." }
+    { "key": "teamMarks.hint.body", "value": "Ein Totenkopf markiert einen Gegner, den ein Mitspieler angreift. Greif ihn auch an: eine Markierung gibt +50 % Schaden, zwei geben +75 %." },
+    { "key": "give.dropValue", "value": "{amount} fallen lassen" },
+    { "key": "give.dropAll", "value": "Alles fallen lassen" }
   ]
 }

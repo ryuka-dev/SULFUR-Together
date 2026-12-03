@@ -169,6 +169,8 @@
     { "key": "connect.desc.enemyMutations", "value": "Deux fois plus d'ennemis sont mutés. Prend effet au niveau suivant. Le réglage de l'hôte s'applique à toute la session." },
     { "key": "connect.sessionValue", "value": "Réglage de l'hôte : {state}" },
     { "key": "teamMarks.hint.title", "value": "Marques d'équipe" },
-    { "key": "teamMarks.hint.body", "value": "Un crâne signale un ennemi qu'un coéquipier attaque. Frappez-le aussi : une marque donne +50 % de dégâts, deux donnent +75 %." }
+    { "key": "teamMarks.hint.body", "value": "Un crâne signale un ennemi qu'un coéquipier attaque. Frappez-le aussi : une marque donne +50 % de dégâts, deux donnent +75 %." },
+    { "key": "give.dropValue", "value": "Lâcher {amount}" },
+    { "key": "give.dropAll", "value": "Tout lâcher" }
   ]
 }
