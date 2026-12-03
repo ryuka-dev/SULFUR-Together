@@ -176,6 +176,7 @@ namespace SULFURTogether
             UI.VoteOverlay.VoteOverlayManager.Tick(); // UI-VOTE: session-vote HUD (issue #8 dev-mode gate)
             UI.EndlessCardVote.EndlessCardVoteOverlay.Tick(); // EM-6b-3a: on-card voter stamps + shared card-vote status hint
             CoopConnection.Tick();
+            Networking.Gameplay.ResourceParcels.Tick(); // GV-1: re-drop what a taken parcel could not credit (no session needed)
             Patches.PauseControlPatches.Tick(); // 5.7-NP2: seamless un-pause when a session starts with a menu open
 #if NATIVE_UI_LIB
             UI.CoopConnectPage.Tick(); // UI-3c: drive the connect page's live status/buttons/list handles

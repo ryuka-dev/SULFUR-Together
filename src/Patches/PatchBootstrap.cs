@@ -30,6 +30,7 @@ namespace SULFURTogether.Patches
             DoorBlockerPatches.Apply(harmony);
             OpenableDoorPatches.Apply(harmony);
             PickupPatches.Apply(harmony);
+            ResourceParcelPatches.Apply(harmony);       // GV-1 — a dropped ammo or money parcel pays its exact amount
             LootRollSuppressionPatches.Apply(harmony);
             ChestPatches.Apply(harmony);
             LootablePatches.Apply(harmony);

@@ -54,7 +54,9 @@ namespace SULFURTogether.Networking
         //     be parried; an enemy explosion reaches a client as a HostExplosion event).
         // 47: WID-4 — WorldPickupSpawn v2 ends its item data with InventoryData.identifier; CMP-2 added
         //     CompanionSpawnRequest (108). Wire shape and wire set must match.
-        public const int    ProtocolVersion  = 47;
+        // 48: GV-1 — a WorldPickupSpawn whose identifier is the resource-parcel marker is worth its Quantity of ammo or
+        //     money, not the pickup's fixed amount. Same wire shape; an end on 47 would pay a parcel out wrong.
+        public const int    ProtocolVersion  = 48;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
         /// thread at first use; the handshake is written and read from the main-thread network poll.</summary>
