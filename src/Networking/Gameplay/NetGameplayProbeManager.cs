@@ -9847,6 +9847,48 @@ namespace SULFURTogether.Networking.Gameplay
             return source != null && TryGetBoolMember(source, "isPlayer", out bool isPlayer) && isPlayer;
         }
 
+        /// <summary>#25: true only when <paramref name="source"/> is positively NOT this client's own damage, so a client
+        /// copy of a boss must not forward it as the player's hit (a barrel or hazard exploding on this end, physics, a
+        /// unit's own suffocation). Two kinds of damage count as the player's own: <c>isPlayer</c> set (a shot, a melee
+        /// hit, an explosion the player owns), and anything whose <c>sourceUnit</c> is this end's player — a status tick
+        /// (<c>PeriodicModifier</c> leaves <c>isPlayer</c> false but carries the status's applier as its source unit) or
+        /// a thorns reflection. A boss copy that isn't a bound puppet takes the client's statuses locally, and
+        /// forwarding is the only way such a tick can reach the host, so it keeps going. Unreadable → false.</summary>
+        public static bool IsConfidentlyNotLocalPlayerDamage(object? source)
+        {
+            if (!(source is PerfectRandom.Sulfur.Core.Units.DamageSourceData data)) return false;
+            if (data.isPlayer) return false;
+            var unit = data.sourceUnit;
+            if (unit == null) return true;
+            PerfectRandom.Sulfur.Core.Units.Unit? localPlayer = null;
+            try
+            {
+                var gm = PerfectRandom.Sulfur.Core.GameManager.Instance;
+                localPlayer = gm != null ? gm.PlayerUnit : null;
+            }
+            catch { }
+            if (localPlayer == null) return false; // can't tell whose it is → never block a real hit
+            return !ReferenceEquals(unit, localPlayer);
+        }
+
+        private static int _clientBossNonPlayerSwallowed;
+        private static int _clientBossNonPlayerSamplesLogged;
+
+        /// <summary>#25, CLIENT: called by a boss forward once it has matched its target. The boss copy here is driven
+        /// by the host, which simulates the same environment itself, so damage that isn't this player's is dropped:
+        /// not applied locally, not forwarded. Returns true when the caller should swallow the hit.</summary>
+        public static bool ShouldSwallowNonPlayerBossDamage(object? source, string target)
+        {
+            if (!IsConfidentlyNotLocalPlayerDamage(source)) return false;
+            _clientBossNonPlayerSwallowed++;
+            if (Plugin.Cfg.LogClientHitRequests.Value && _clientBossNonPlayerSamplesLogged < 12)
+            {
+                _clientBossNonPlayerSamplesLogged++;
+                NetLogger.Info($"[ClientHit] dropped non-player damage on boss target={target} total={_clientBossNonPlayerSwallowed} source={DescribeDamageSource(source)}");
+            }
+            return true;
+        }
+
         // Real DamageSourceData fields (verified by DLL reverse: states, sourcePosition, alertPosition, damageType,
         // projectile, sourceUnit, sourceWeapon, instanceId, melee, isPlayer, sourceEffect, name).
         private static string DescribeDamageSource(object? source)

@@ -3657,7 +3657,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         /// <summary>CLIENT: called from the Npc.ReceiveDamage prefix when the normal puppet/roster hit path did NOT
         /// claim this hit. If the hit Unit is a registered boss's target (main body this phase), route the hit to the
         /// Host through the real boss damage pipeline and suppress local damage (return true). Never throws.</summary>
-        public static bool TryClientBossHit(object hitUnit, float damage, int damageTypeInt, object[]? args = null)
+        public static bool TryClientBossHit(object hitUnit, float damage, int damageTypeInt, object? source, object[]? args = null)
         {
             try
             {
@@ -3681,6 +3681,9 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                     }
                 }
                 if (adapter == null || component == null || role == null) return false;
+                // #25: damage that isn't this player's (a barrel or hazard going off on this end) is the host's to
+                // simulate. Checked before the body branch too, so it never feeds the Terrorbaum bullet absorb.
+                if (NetGameplayProbeManager.ShouldSwallowNonPlayerBossDamage(source, $"{key}/{role}")) return true;
                 // TB-DMG: sentinel "body" = a hit outside the boss's native damage window (Terrorbaum body shot / the
                 // first, pre-eye-window ReceiveDamage of an eye pellet). Vanilla rejects it locally (invulnerable), so
                 // swallow it with no host request — anything else would per-pellet spam the host with doomed requests.

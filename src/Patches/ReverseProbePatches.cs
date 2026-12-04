@@ -1841,19 +1841,19 @@ namespace SULFURTogether.Patches
                 // TryClientBossHit only claims a hit on a REGISTERED boss's current target (Witch phase1/3/4/5/6 witchUnit
                 // + main, Lucia, Cousin); ordinary enemies, Witch egg and adds are NOT matched and fall through below.
                 int damageTypeInt = ReadDamageTypeInt(source);
-                if (SULFURTogether.Networking.Gameplay.Boss.NetBossEncounterManager.TryClientBossHit(__instance, damage, damageTypeInt, __args))
+                if (SULFURTogether.Networking.Gameplay.Boss.NetBossEncounterManager.TryClientBossHit(__instance, damage, damageTypeInt, source, __args))
                     return false;
 
                 // EMP-3d: the Emperor is not a registered boss encounter, and its vulnerable tail is a runtime spawn
                 // that the roster ClientHitRequest path below quarantines as "client-only" (Log250-252: hits never
                 // reach the host). Route a client hit on the worm's vulnerable tail straight to the host's real worm.
-                if (SULFURTogether.Networking.Gameplay.Boss.NetEmperorWormSync.TryClientWormHit(__instance, damage, __args))
+                if (SULFURTogether.Networking.Gameplay.Boss.NetEmperorWormSync.TryClientWormHit(__instance, damage, source, __args))
                     return false;
 
                 // EMP-6b: the Emperor phase-2 spider npc is a normal roster unit, but the client runs its own local boss
                 // (not a puppet) so its hits aren't forwarded (Log259 clientHitSent=0). Route a client hit on the spider
                 // npc straight to the host's real spider, same single-target authority as the worm's tail.
-                if (SULFURTogether.Networking.Gameplay.Boss.NetEmperorSpiderSync.TryClientSpiderHit(__instance, damage, __args))
+                if (SULFURTogether.Networking.Gameplay.Boss.NetEmperorSpiderSync.TryClientSpiderHit(__instance, damage, source, __args))
                     return false;
 
                 // CG-1b: a body the host owns. Its bindings are gone (the host-death release drops them), so every

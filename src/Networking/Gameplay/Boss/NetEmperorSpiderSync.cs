@@ -479,7 +479,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
 
         /// <summary>Client: if <paramref name="npc"/> is the local spider's npc, forward the hit to the host and suppress
         /// the local damage. Returns true when the caller should swallow the damage. Called from Npc_ReceiveDamage_Pre.</summary>
-        public static bool TryClientSpiderHit(object npc, float damage, object[]? args)
+        public static bool TryClientSpiderHit(object npc, float damage, object? source, object[]? args)
         {
             try
             {
@@ -492,6 +492,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                 if (spiderNpc == null) return false;
                 if (!(npc is Component nc) || nc == null) return false;
                 if (nc.gameObject.GetInstanceID() != spiderNpc.gameObject.GetInstanceID()) return false;
+                if (NetGameplayProbeManager.ShouldSwallowNonPlayerBossDamage(source, "EmperorSpider")) return true; // #25
 
                 // HR-1b: a ClientHitRequest (EmperorSpider) carrying the full hit input; the host resolves its own npc.
                 // Unsendable (no live level) still stays claimed: the local spider is a host-driven copy and must not

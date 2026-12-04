@@ -407,7 +407,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         /// swallow the damage (routed to host). Called from Npc_ReceiveDamage_Pre BEFORE the ordinary roster
         /// ClientHitRequest path — the worm's runtime-spawned tail is quarantined as "client-only" by that path, so
         /// hits would otherwise never reach the host (Log250-252). Single target, so no role/target resolution needed.</summary>
-        public static bool TryClientWormHit(object npc, float damage, object[]? args)
+        public static bool TryClientWormHit(object npc, float damage, object? source, object[]? args)
         {
             try
             {
@@ -423,6 +423,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                 // (EnsureWormVisualOnly), so in practice this is the only worm part the player can hit anyway.
                 if (!(npc is Component nc) || nc == null) return false;
                 if (nc.gameObject.GetInstanceID() != tail.gameObject.GetInstanceID()) return false;
+                if (NetGameplayProbeManager.ShouldSwallowNonPlayerBossDamage(source, "EmperorWormTail")) return true; // #25
 
                 // HR-1b: a ClientHitRequest (EmperorWormTail) carrying the full hit input; the host resolves its own tail.
                 // Unsendable (no live level) still stays claimed: the local worm is a host-driven copy and must not
