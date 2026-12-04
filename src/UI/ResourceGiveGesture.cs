@@ -21,7 +21,9 @@ namespace SULFURTogether.UI
     /// same three. Anywhere else the rows ignore those inputs. In a session, with no service station open, the same
     /// inputs drop the resource instead, as one parcel (<see cref="ResourceParcels"/>): pressing takes one step off the
     /// counter (a box's worth of ammo, 100 money), holding keeps adding steps, releasing drops what was taken; right
-    /// click drops all of it. The row's tooltip lists the two, styled like the game's own deposit lines.</para>
+    /// click drops all of it. The gamepad's use and use-all do the same; the keyboard's navigation keys do not (see
+    /// <see cref="SULFURTogether.Patches.ResourceGivePatches"/>). The row's tooltip lists the two, styled like the
+    /// game's own deposit lines.</para>
     ///
     /// <para>Only the backpack counter is given; money in the stash stays there (take it out at the stash first). The
     /// counter is debited as the steps are taken, so the row shows what is left. However the gesture ends (release,
@@ -55,6 +57,8 @@ namespace SULFURTogether.UI
             _resource = resource;
             _pending = 0;
             TakeStep();
+            // Nothing to take: no gesture, so ammo picked up while the button stays down is not swept into a parcel.
+            if (_pending <= 0) { Reset(); return; }
             _nextStep = Time.unscaledTime + HoldStartDelay;
         }
 

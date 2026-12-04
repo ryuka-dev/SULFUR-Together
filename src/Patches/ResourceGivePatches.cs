@@ -9,8 +9,9 @@ namespace SULFURTogether.Patches
 {
     /// <summary>
     /// GV-2 (#31): the inventory's ammo and money rows give in a session. Postfixes on <c>ResourceDisplayEntry</c>'s
-    /// input handlers; every vanilla handler acts only while a stash allows resource management, and the gesture acts
-    /// only when no service station is open, so the two never both act on one input. See
+    /// input handlers; every vanilla transfer happens only while a stash allows resource management, and the gesture
+    /// acts only when no service station is open, so the two never both act on one input. The navigation inputs give
+    /// only for a gamepad. See
     /// <see cref="ResourceGiveGesture"/>.
     /// </summary>
     internal static class ResourceGivePatches
@@ -67,9 +68,49 @@ namespace SULFURTogether.Patches
                 ResourceGiveGesture.DropAll(__instance);
         }
 
-        private static void OnNavigateUse_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.Press(__instance);
+        // The inventory keeps routing use and use-all to the last resource row it navigated to until navigation moves
+        // off the rows, even after it is closed and reopened or the mouse takes over, and the keyboard reaches the same
+        // two (Enter, and the drop-item key). Giving from them is for the gamepad, where that row is what the player
+        // is on; a mouse or keyboard player gives with the pointer. Ending a gesture is always allowed.
+        private static void OnNavigateUse_Post(ResourceDisplayEntry __instance)
+        {
+            if (GamepadUsed()) ResourceGiveGesture.Press(__instance);
+        }
+
         private static void OnNavigateUseEnd_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.Release(__instance);
-        private static void OnNavigateUseAll_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.DropAll(__instance);
+
+        private static void OnNavigateUseAll_Post(ResourceDisplayEntry __instance)
+        {
+            if (GamepadUsed()) ResourceGiveGesture.DropAll(__instance);
+        }
+
+        // InputReader derives from a type in an assembly this project does not reference, so it is reached by
+        // reflection (resolved once).
+        private static MethodInfo? _inputReaderGetter;
+        private static MethodInfo? _gamepadUsedGetter;
+        private static bool _gamepadResolved;
+
+        private static bool GamepadUsed()
+        {
+            try
+            {
+                if (!_gamepadResolved)
+                {
+                    _gamepadResolved = true;
+                    _inputReaderGetter = AccessTools.PropertyGetter(typeof(GameManager), "InputReader");
+                    Type? reader = _inputReaderGetter?.ReturnType;
+                    _gamepadUsedGetter = reader != null ? AccessTools.PropertyGetter(reader, "GamepadUsed") : null;
+                    if (_gamepadUsedGetter == null)
+                        Plugin.Log.Warn("[Give] InputReader.GamepadUsed not found; the gamepad does not give");
+                }
+                var gm = StaticInstance<GameManager>.Instance;
+                if (gm == null || _inputReaderGetter == null || _gamepadUsedGetter == null) return false;
+                object? reader2 = _inputReaderGetter.Invoke(gm, null);
+                return reader2 != null && _gamepadUsedGetter.Invoke(reader2, null) is bool used && used;
+            }
+            catch { return false; }
+        }
+
         private static void OnDisable_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.Release(__instance);
         private static void Update_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.Hold(__instance);
         private static void ShowTooltip_Post(ResourceDisplayEntry __instance, bool state) => ResourceGiveGesture.AppendTooltip(__instance, state);

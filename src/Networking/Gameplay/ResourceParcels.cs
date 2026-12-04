@@ -5,6 +5,7 @@ using HarmonyLib;
 using UnityEngine;
 using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Items;
+using PerfectRandom.Sulfur.Core.LevelGeneration;
 using PerfectRandom.Sulfur.Core.Stats;
 using PerfectRandom.Sulfur.Core.UI;
 using PerfectRandom.Sulfur.Core.Units;
@@ -27,8 +28,8 @@ namespace SULFURTogether.Networking.Gameplay
     ///
     /// <para>Whoever takes it is credited the exact amount through <see cref="Receive"/> (from the <c>ItemGrid.AddItem</c>
     /// prefix), not the box's fixed amount and not scaled by Endless mode's ammo multiplier, so passing ammo back and
-    /// forth makes none. What does not fit under the taker's backpack limit is dropped again as a new parcel. This
-    /// holds with or without a session: a parcel left on the ground after one ends still pays its amount.</para>
+    /// forth makes none. What does not fit under the taker's backpack limit is dropped again as a new parcel. Crediting
+    /// does not depend on a session; a parcel's mirrors, like every mirrored drop's, outlive one.</para>
     ///
     /// <para>The counters stay each player's own (invariant 2): a parcel is debited from the giver's counter when it is
     /// dropped and credited to a counter only by the player who takes it.</para>
@@ -103,26 +104,57 @@ namespace SULFURTogether.Networking.Gameplay
                 if (im == null || player == null || unit == null) return false;
 
                 Vector3 position = player.GeometryHitDirectionLooking() + Vector3.up * 0.1f;
+                // SpawnPickup falls back to the closest room and throws after the pickup is already out if there is
+                // none (it adds the pickup to that room's LOD list); settle the room first so that cannot happen.
+                Room? room = unit.currentRoom;
+                if (room == null || room.roomLOD == null) room = Room.FindClosestRoom(position);
+                if (room == null || room.roomLOD == null)
+                {
+                    NetLogger.Warn($"[Give] no room to drop {amount} {resource} in; nothing dropped");
+                    return false;
+                }
+
                 var data = new InventoryData(item.id, 0, 0, amount, 0, CaliberTypes.None,
                     new ItemAttributeCollectionData { itemAttributes = Array.Empty<ItemAttributeData>() },
                     Array.Empty<ItemId>(), Array.Empty<ItemId>(), 0, item.inventorySize.x, item.inventorySize.y);
                 data.identifier = Marker; // set before the spawn: the world-drop capture reads it there
-
-                Pickup pickup = im.SpawnPickup(position, false, item, unit.currentRoom, data);
-                if (pickup == null) return false;
-
-                KeepFromDropper(pickup);
-                StaticInstance<SoundBankUI>.Instance?.PlayClip(UISounds.UI_InventoryDiscardItem);
-
-                if (Plugin.Cfg.LogWorldItemDropSync.Value)
-                    NetLogger.Info($"[Give] dropped {amount} {resource} as {item.name} at {position}");
-                return true;
+                return Spawn(im, position, item, room, data, resource, amount);
             }
             catch (Exception ex)
             {
                 NetLogger.Warn($"[Give] drop of {amount} {resource} failed: {ex.Message}");
                 return false;
             }
+        }
+
+        // Once SpawnPickup has been entered the parcel may be in the world even if something throws (the game's own
+        // tail, another mod's postfix, the steps after it), and the caller gives the amount back on false: from here
+        // on only a pickup that certainly was not made reports false, so a failure loses no more than the parcel's
+        // own bookkeeping and never pays twice.
+        private static bool Spawn(InteractionManager im, Vector3 position, ItemDefinition item, Room room,
+            InventoryData data, WorldResources resource, int amount)
+        {
+            Pickup pickup;
+            try
+            {
+                pickup = im.SpawnPickup(position, false, item, room, data);
+            }
+            catch (Exception ex)
+            {
+                NetLogger.Warn($"[Give] dropping {amount} {resource} threw after the spawn began ({ex.Message}); "
+                    + "counted as dropped");
+                return true;
+            }
+            if (pickup == null) return false;
+
+            try { KeepFromDropper(pickup); }
+            catch (Exception ex) { NetLogger.Warn($"[Give] parcel left free to slide back to its dropper ({ex.Message})"); }
+            try { StaticInstance<SoundBankUI>.Instance?.PlayClip(UISounds.UI_InventoryDiscardItem); }
+            catch { /* the sound is feedback only */ }
+
+            if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                NetLogger.Info($"[Give] dropped {amount} {resource} as {item.name} at {position}");
+            return true;
         }
 
         // Every auto-consumed pickup slides to the nearest player and is taken on touch. The dropper is the nearest

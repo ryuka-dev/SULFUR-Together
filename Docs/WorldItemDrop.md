@@ -116,8 +116,9 @@ because an end on 47 would pay a parcel out as the box's fixed amount.
 for the player's own grid and an item with the marker, `ResourceParcels.Receive` credits the exact amount up to the
 backpack limit (the bound `TryConsumeResource` applies, without Endless mode's ammo multiplier, so passing ammo
 back and forth makes none), shows the game's pickup note with that amount, and drops what did not fit as a new
-parcel on the next frame. The marker alone decides: a malformed parcel credits nothing rather than a box's worth.
-This holds without a session too, so a parcel left on the ground after one ends still pays its amount.
+parcel on the next frame. Once those two hold, the marker decides: a malformed parcel credits nothing rather than a
+box's worth. Crediting does not depend on a session, but a parcel's mirrors outlive one like every mirrored drop
+(see Known boundaries), so a parcel still on the ground when a session ends can be taken once on each machine.
 
 **The dropper does not pull it back.** Every ammo and money pickup slides toward the nearest player and is taken on
 touch, and the dropper is that player when it lands. `ResourceParcels.TryDrop` sets the pickup's
@@ -129,7 +130,8 @@ other machine's mirror is an ordinary pickup.
 rows deposit (left click 50, hold to repeat, right click all; gamepad use / use-all). Everywhere else they do
 nothing. In a session, with the inventory open and no service station, the same inputs give: pressing takes one
 step off the backpack counter (a box's worth of ammo, 100 money), holding adds a step every 0.1 s, releasing drops
-everything taken as one parcel; right click drops the whole counter. However the gesture ends (release, inventory
+everything taken as one parcel; right click drops the whole counter. A gamepad's use and use-all do the same; the keyboard's navigation keys
+do not, since the inventory keeps routing them to the last row navigated to long after. However the gesture ends (release, inventory
 closed, station opened, session over) what was taken is dropped, and refunded if the drop fails. Only the backpack
 counter is given; stash money stays in the stash. The row's tooltip gets two lines in the game's deposit style
 (`give.dropValue`, `give.dropAll`). What can be given is read from the data: `depositable`, not `onlyInStash`, and
@@ -149,7 +151,7 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
 | `UI/ResourceGiveGesture.cs`, `Patches/ResourceGivePatches.cs` | GV-2 the inventory's ammo and money rows give in a session |
 | `NetService.cs` | broadcast/send/handle/relay + dispatch + `Tick` drain + `LocalPeerId` |
 | `NetGameplaySyncBridge` | `IsHost` / `LocalPeerId` / report methods |
-| `NetHandshake` | `ProtocolVersion 3` (WID-2 added `WorldPickupSettle`) |
+| `NetHandshake` | `ProtocolVersion` (WID-2 added `WorldPickupSettle`; 48 for GV-1 parcels) |
 | `CoopConfig` `[WorldItems]` | `EnableWorldItemDropSync`, `LogWorldItemDropSync` (on), `ShareAllLoot` (off) |
 
 ## Known boundaries (v1)
@@ -169,6 +171,9 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
   they land near-identically; acceptable (loot already diverges).
 - **Take latency for clients:** one host round-trip before a client receives a contested/dropped item (host picks
   up instantly). Acceptable for low-frequency player drops.
+- **Mirrors outlive the session.** Nothing removes a mirrored drop when a session ends or a peer leaves, and
+  without a session a take is not arbitrated, so a drop still on the ground then can be taken once on each machine
+  that has a copy. That includes GV-1 parcels, so ammo and money can be duplicated this way.
 - Reversible: `EnableWorldItemDropSync = false`.
 
 ## Validation (LogOutput115, 2026-06-25) — PASSED
