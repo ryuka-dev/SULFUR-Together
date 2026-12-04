@@ -29,7 +29,7 @@ namespace SULFURTogether.Networking.Gameplay
     /// <para>Whoever takes it is credited the exact amount through <see cref="Receive"/> (from the <c>ItemGrid.AddItem</c>
     /// prefix), not the box's fixed amount and not scaled by Endless mode's ammo multiplier, so passing ammo back and
     /// forth makes none. What does not fit under the taker's backpack limit is dropped again as a new parcel. Crediting
-    /// does not depend on a session; a parcel's mirrors, like every mirrored drop's, outlive one.</para>
+    /// does not depend on a session: a parcel left in the host's world when one ends still pays.</para>
     ///
     /// <para>The counters stay each player's own (invariant 2): a parcel is debited from the giver's counter when it is
     /// dropped and credited to a counter only by the player who takes it.</para>

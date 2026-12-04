@@ -680,15 +680,83 @@ namespace SULFURTogether.Networking.Gameplay
 
         public static void Clear()
         {
+            ForgetSession();
+            _recentSpawns.Clear();
+            _separationFan = 0;
+            _seq = 0;
+        }
+
+        // ----------------------------------------------------------------- session end (WID-6)
+        //
+        // A synced pickup is an object of the host's world: the host arbitrates who takes it, and every other copy is a
+        // mirror of it. Once a machine is no longer in a session nothing arbitrates its copies, and the game would let
+        // each machine take its own - one item, taken once per machine. So when a session ends for a machine its copies
+        // go back to being single objects: the host's world keeps its own as ordinary pickups, and a client, whose
+        // copies are mirrors of objects that stay in the host's world, takes them out of its world. A client's own
+        // drops included: they were given to the shared world when they landed. WID-7 sends them back to a client
+        // that comes back into the host's level.
+
+        /// <summary>Host: hosting has ended. Takes already granted complete, then every synced pickup stays in this
+        /// world as an ordinary pickup.</summary>
+        public static void OnHostingEnded(string localPeerId)
+        {
+            try
+            {
+                int n = _byPickup.Count;
+                DrainRemovals(localPeerId);
+                ForgetSession();
+                if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                    NetLogger.Info($"[WorldPickup] hosting ended: {n} synced pickup(s) stay here as ordinary pickups");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[WorldPickup] hosting end failed: {ex.Message}"); }
+        }
+
+        /// <summary>Client: the link to the host has ended (left the session, or the connection dropped). Takes this
+        /// client was already granted complete, then every synced pickup leaves this world: they stay in the host's.
+        /// </summary>
+        public static void OnHostLinkEnded(string localPeerId)
+        {
+            try
+            {
+                DrainRemovals(localPeerId);
+                var pickups = new List<Pickup>(_byPickup.Keys);
+                int removed = 0;
+                foreach (var p in pickups)
+                {
+                    if (p == null) continue;
+                    RemoveWorldPickup(p);
+                    removed++;
+                }
+                ForgetSession();
+                if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                    NetLogger.Info($"[WorldPickup] host link ended: {removed} synced pickup(s) removed (they stay in the host's world)");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[WorldPickup] host link end failed: {ex.Message}"); }
+        }
+
+        // A grant already received is this machine's item: hand it over before the session's state goes.
+        private static void DrainRemovals(string localPeerId)
+        {
+            if (_pendingRemovals.Count == 0) return;
+            PendingRemoval[] batch = _pendingRemovals.ToArray();
+            _pendingRemovals.Clear();
+            foreach (var r in batch)
+            {
+                try { ApplyRemovalNow(r.Key, r.TakenBy, localPeerId); }
+                catch (Exception ex) { NetLogger.Warn($"[WorldPickup] removal failed key={r.Key}: {ex.Message}"); }
+            }
+        }
+
+        // The session's bookkeeping. The drop sequence is kept, so this machine's keys stay unique within the level
+        // whatever peer id the next session gives it.
+        private static void ForgetSession()
+        {
             _byPickup.Clear();
             _byKey.Clear();
             _claimed.Clear();
             _deadKeys.Clear();
             _requestCooldown.Clear();
             _pendingRemovals.Clear();
-            _recentSpawns.Clear();
-            _separationFan = 0;
-            _seq = 0;
         }
 
         // ----------------------------------------------------------------- helpers

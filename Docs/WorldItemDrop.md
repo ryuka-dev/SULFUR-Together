@@ -64,6 +64,24 @@ animation, as in single player.
 `MatchesScene` (chapter|level|seed) gates cross-level spawns; `_deadKeys` drops out-of-order spawns for an
 already-taken pickup; registry cleared on `GoToLevel`/`ClearLevel` (alongside the Breakable registry).
 
+## When a session ends (WID-6)
+
+A synced pickup is an object of the host's world: the host decides who takes it, and every other copy mirrors it.
+Without a session nothing decides, and the game would let each machine take its own copy, so when a session ends
+for a machine its copies go back to being single objects (`NetService.Stop`, and on a client also the loss of the
+host connection):
+
+- **The host stops hosting** (`WorldPickupManager.OnHostingEnded`): every synced pickup stays in its world as an
+  ordinary pickup.
+- **A client's link to the host ends**, by leaving or by losing the connection (`OnHostLinkEnded`): every synced
+  pickup leaves the client's world, its own drops included. They stay in the host's world.
+- **A client leaves the host's session**: nothing changes on the host; the rest keep taking the pickups through it.
+
+Either way the takes this machine was already granted are completed first, and the bookkeeping is cleared, so a
+reconnect starts from nothing (a reconnecting client gets a new peer id, and a restarted host numbers from zero
+again). A client that leaves or loses the link loses sight of the drops on the ground; they are still in the host's
+world.
+
 ## Rest-position sync + separation (WID-2)
 
 Spawn only carries the *initial* drop position; from there each peer runs the pickup's `Rigidbody` physics
@@ -117,8 +135,8 @@ for the player's own grid and an item with the marker, `ResourceParcels.Receive`
 backpack limit (the bound `TryConsumeResource` applies, without Endless mode's ammo multiplier, so passing ammo
 back and forth makes none), shows the game's pickup note with that amount, and drops what did not fit as a new
 parcel on the next frame. Once those two hold, the marker decides: a malformed parcel credits nothing rather than a
-box's worth. Crediting does not depend on a session, but a parcel's mirrors outlive one like every mirrored drop
-(see Known boundaries), so a parcel still on the ground when a session ends can be taken once on each machine.
+box's worth. Crediting does not depend on a session: when a session ends, the parcel left in the host's world
+(see "When a session ends") is an ordinary pickup there and still pays its amount.
 
 **The dropper does not pull it back.** Every ammo and money pickup slides toward the nearest player and is taken on
 touch, and the dropper is that player when it lands. `ResourceParcels.TryDrop` sets the pickup's
@@ -171,9 +189,8 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
   they land near-identically; acceptable (loot already diverges).
 - **Take latency for clients:** one host round-trip before a client receives a contested/dropped item (host picks
   up instantly). Acceptable for low-frequency player drops.
-- **Mirrors outlive the session.** Nothing removes a mirrored drop when a session ends or a peer leaves, and
-  without a session a take is not arbitrated, so a drop still on the ground then can be taken once on each machine
-  that has a copy. That includes GV-1 parcels, so ammo and money can be duplicated this way.
+- **A take in flight when the link drops:** a client that asked for a pickup and loses the host before the grant
+  arrives does not get it, and the host has already removed it. Takes one round trip to hit.
 - Reversible: `EnableWorldItemDropSync = false`.
 
 ## Validation (LogOutput115, 2026-06-25) — PASSED

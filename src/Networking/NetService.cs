@@ -214,6 +214,10 @@ namespace SULFURTogether.Networking
 
         public void Stop()
         {
+            // WID-6: before anything of the session goes (the local peer id lives in _runStates): the synced pickups go
+            // back to being single objects of this world (host) or leave it (client).
+            if (_mode == NetMode.Host) Gameplay.WorldPickupManager.OnHostingEnded(LocalPeerId);
+            else if (_mode == NetMode.Client) Gameplay.WorldPickupManager.OnHostLinkEnded(LocalPeerId);
             _net?.Stop();
             _net      = null;
             _listener = null;
@@ -6458,6 +6462,7 @@ namespace SULFURTogether.Networking
                     // SR-4: the question was about this connection. It is not carried over to a reconnect.
                     Session.NetContentConsent.Cancel("link-lost");
                     Gameplay.ClientHitTracker.Reset(); // HR-2: no result can arrive any more — resolve what is outstanding as Lost
+                    Gameplay.WorldPickupManager.OnHostLinkEnded(LocalPeerId); // WID-6: the synced pickups stay in the host's world
                     NetClientJoinFlow.LeaveSession("disconnect");
                     CoopDevAuthority.OnSessionEnded("host connection lost"); // DEV-1: revert to local entitlement while disconnected
                     NetLogger.Info("[Session] Host connection lost");
