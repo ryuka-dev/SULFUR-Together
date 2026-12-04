@@ -271,6 +271,7 @@ namespace SULFURTogether.Networking
             CoopDevAuthority.OnSessionEnded("networking stopped"); // DEV-1: back to solo → follow local entitlement
             Gameplay.NetPlayerLifeManager.OnSessionEnded("networking stopped"); // DR-8: a downed player stands up
             _ffHitProxies.Clear();
+            _pickupCatchUpSent.Clear(); // WID-7
             _sessionSettingsRevision = 0;
         }
 
@@ -3090,6 +3091,59 @@ namespace SULFURTogether.Networking
             }
         }
 
+        // WID-7: a client that arrives in the host's level gets every synced pickup the host still holds there, once
+        // per level instance. Arrived = both ends report the same level (and seed, when the seed decides) and neither
+        // is loading; the run-state reports are the canonical source of where a peer is.
+        private readonly Dictionary<string, string> _pickupCatchUpSent = new Dictionary<string, string>();
+
+        private void TryWorldPickupCatchUp(string peerId)
+        {
+            if (_mode != NetMode.Host || _net == null) return;
+            if (!Plugin.Cfg.EnableWorldItemDropSync.Value) return;
+            if (string.IsNullOrEmpty(peerId)) return;
+            try
+            {
+                var local = _runStates.LocalState;
+                if (!local.HasLevel || !local.IsStableGameState) return;
+                if (!_runStates.TryGetRemote(peerId, out var remote) || remote == null) return;
+                if (!remote.IsStableGameState) return;
+                bool requireSeed = Plugin.Cfg.EnableLevelSeedAuthority.Value; // as NetWorldPickupSpawn.MatchesScene on the client
+                if (!local.SameLevelInstanceAs(remote, requireSeed)) return;
+
+                string level = $"{local.ChapterName}|{local.LevelIndex}|{(local.HasLevelSeed ? local.LevelSeed.ToString() : "?")}";
+                if (_pickupCatchUpSent.TryGetValue(peerId, out var sent) && sent == level) return;
+
+                NetPeer? peer = null;
+                foreach (var kv in _peerIds)
+                    if (kv.Value == peerId && _clients.Contains(kv.Key)) { peer = kv.Key; break; }
+                if (peer == null) return;
+                _pickupCatchUpSent[peerId] = level;
+
+                var pickups = Gameplay.WorldPickupManager.BuildCatchUp();
+                var route = _itemIds.Outbound(ItemIdPeerKey(peer));
+                float now = Now();
+                foreach (var msg in pickups)
+                {
+                    msg.ChapterName = local.ChapterName;
+                    msg.LevelIndex = local.LevelIndex;
+                    msg.HasLevelSeed = local.HasLevelSeed;
+                    msg.LevelSeed = local.LevelSeed;
+                    msg.SentAt = now;
+                    SendWorldPickupSpawn(peer, msg, route);
+                }
+                if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                    NetLogger.Info($"[WorldPickup] catch-up to {peerId}: {pickups.Count} synced pickup(s) in {level}");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[WorldPickup] catch-up to {peerId} failed: {ex.Message}"); }
+        }
+
+        private void TryWorldPickupCatchUpAll()
+        {
+            if (_mode != NetMode.Host) return;
+            foreach (var peerId in _peerIds.Values.ToArray())
+                TryWorldPickupCatchUp(peerId);
+        }
+
         private void HandleWorldPickupSpawn(NetPeer peer, NetDataReader reader)
         {
             if (!Plugin.Cfg.EnableWorldItemDropSync.Value) return;
@@ -4338,6 +4392,7 @@ namespace SULFURTogether.Networking
             _lastRunStateSendTime = now;
             SendLocalRunStateToConnectedPeers();
             SendHostSceneRequestsForDriftedClients();
+            TryWorldPickupCatchUpAll(); // WID-7: also when the host is the one that finished loading last
         }
 
         private void SendLocalRunStateToConnectedPeers()
@@ -5081,6 +5136,7 @@ namespace SULFURTogether.Networking
 
             ReportRunStateDiagnostics(peerId);
             TrySendHostSceneRequest(peerId);
+            TryWorldPickupCatchUp(peerId); // WID-7: a client that has just arrived in the host's level
         }
 
         private void ReportRunStateDiagnostics(string peerId)
@@ -6415,6 +6471,7 @@ namespace SULFURTogether.Networking
                 Gameplay.PlayerHeldWeaponManager.RemovePeer(peerId);
                 Gameplay.RemoteShotSound.RemovePeer(peerId);
                 NetLoadBarrier.RemovePeer(peerId);
+                _pickupCatchUpSent.Remove(peerId); // WID-7
                 _peerIds.Remove(peer);
                 _itemIds.Clear(peerId);
                 _contentComparisons.Remove(peerId);
@@ -6444,6 +6501,7 @@ namespace SULFURTogether.Networking
                 Gameplay.PlayerHeldWeaponManager.RemovePeer(peerId);
                 Gameplay.RemoteShotSound.RemovePeer(peerId);
                 NetLoadBarrier.RemovePeer(peerId);
+                _pickupCatchUpSent.Remove(peerId); // WID-7
                 _peerIds.Remove(peer);
                 if (_mode == NetMode.Host) { _itemIds.Clear(peerId); _contentComparisons.Remove(peerId); }
                 NetLogger.Info($"[Session] Peer left: id={peerId}");

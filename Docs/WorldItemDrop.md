@@ -79,8 +79,26 @@ host connection):
 
 Either way the takes this machine was already granted are completed first, and the bookkeeping is cleared, so a
 reconnect starts from nothing (a reconnecting client gets a new peer id, and a restarted host numbers from zero
-again). A client that leaves or loses the link loses sight of the drops on the ground; they are still in the host's
-world.
+again). A client that leaves or loses the link loses sight of the drops on the ground until it is back in the host's
+level, where the catch-up below sends them again. Drops still on the host when it stops hosting stay there: a new
+session starts with none.
+
+## Catch-up (WID-7)
+
+A drop is announced once, when it lands, and a peer applies it only if it is in that level (`MatchesScene`). A client
+that is not in the level then (still loading after a level change, joining later, reconnecting) never mirrored it. So
+when a client arrives in the host's level, the host sends it every synced pickup it still holds there
+(`NetService.TryWorldPickupCatchUp`, `WorldPickupManager.BuildCatchUp`):
+
+- **Arrived** is read from the run-state reports: both ends report the same chapter, level and (when the seed
+  decides, as for `MatchesScene`) seed, and neither is loading; a client on the press-to-continue screen still
+  reports `Loading`. Checked when a client's report comes in and on the run-state timer, since the host may be the
+  one that finishes loading last. Once per client and level instance; forgotten when the client leaves.
+- **What is sent:** the ordinary `WorldPickupSpawn`, one per pickup, with the owner and key it is registered under and
+  where it lies now. Pickups already granted to a taker are left out. Nothing new on the wire.
+- **On the client** the usual rules apply: a key it already mirrors or knows is gone is skipped, its own drops are
+  not mirrored, and taking one goes through the host as always. After a reconnect the client has a new peer id, so
+  its own earlier drops come back as ordinary mirrors.
 
 ## Rest-position sync + separation (WID-2)
 

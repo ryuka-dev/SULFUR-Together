@@ -686,6 +686,36 @@ namespace SULFURTogether.Networking.Gameplay
             _seq = 0;
         }
 
+        // ----------------------------------------------------------------- catch-up (WID-7)
+
+        /// <summary>
+        /// Host: a spawn message for every synced pickup still in this world, for a client that has just arrived in
+        /// the level. A drop is announced once, when it lands, and a client that is not in the level then (still
+        /// loading, joining later, reconnecting) never mirrors it; this is what it missed. Each carries its owner and
+        /// key as registered, and where the pickup lies now rather than where it was dropped. Pickups already granted
+        /// to a taker are left out. The client skips keys it already mirrors or knows are gone, so sending it one it
+        /// has is harmless.
+        /// </summary>
+        public static List<NetWorldPickupSpawn> BuildCatchUp()
+        {
+            var result = new List<NetWorldPickupSpawn>();
+            try
+            {
+                foreach (var kv in _byPickup)
+                {
+                    Pickup p = kv.Key;
+                    Entry e = kv.Value;
+                    if (p == null || e == null || p.ItemSO == null) continue;
+                    if (_claimed.Contains(e.Key) || _deadKeys.Contains(e.Key)) continue;
+                    var msg = BuildSpawnMessage(p, e.OwnerPeerId, e.Seq);
+                    msg.Position = p.transform.position;
+                    result.Add(msg);
+                }
+            }
+            catch (Exception ex) { NetLogger.Warn($"[WorldPickup] catch-up build failed: {ex.Message}"); }
+            return result;
+        }
+
         // ----------------------------------------------------------------- session end (WID-6)
         //
         // A synced pickup is an object of the host's world: the host arbitrates who takes it, and every other copy is a
@@ -694,7 +724,7 @@ namespace SULFURTogether.Networking.Gameplay
         // go back to being single objects: the host's world keeps its own as ordinary pickups, and a client, whose
         // copies are mirrors of objects that stay in the host's world, takes them out of its world. A client's own
         // drops included: they were given to the shared world when they landed. WID-7 sends them back to a client
-        // that comes back into the host's level.
+        // that comes back into the host's level (BuildCatchUp).
 
         /// <summary>Host: hosting has ended. Takes already granted complete, then every synced pickup stays in this
         /// world as an ordinary pickup.</summary>
