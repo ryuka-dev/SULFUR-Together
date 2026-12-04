@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.12.0 — Give ammo and money to a teammate
+
+You can now hand ammo and money to the rest of your group, and items left on the ground behave properly when
+someone leaves or joins.
+
+**1.12.0 is still built for SULFUR 1.0.7, but the network protocol changed (47 to 48), so everyone must update to
+1.12.0 together.**
+
+**New:**
+- **Give ammo and money** (issue #31). In a session, open the inventory and use the ammo and money rows the way the
+  stash uses them: a left click drops one box of that ammo or 100 money, holding the button keeps adding more, and a
+  right click drops all of it. It lands in front of you as a single pickup that pays exactly that amount to whoever
+  picks it up. It doesn't slide back to you, but you can still take it back with the interact key. On a gamepad,
+  use and use-all do the same. Only what's in your backpack can be given; money in the stash stays there. The
+  row's tooltip shows the two actions.
+
+**Fixed:**
+- **Items on the ground could be duplicated when a session ended.** Every player kept their own copy and could pick
+  it up. Now the host keeps the items when it stops hosting, and a client that leaves or loses the connection loses
+  sight of the items the host has (they stay in the host's world). A client's own drops that never reached the host
+  (for example, dropped while the host was in another level) stay with that client.
+- **Players who joined late, reconnected or were still loading didn't see items dropped before they arrived.** When
+  they reach the host's level, the host now sends them everything still on the ground there.
+- **An insured item left on the floor went to every player's church**, not just to the player who dropped it.
+
+**Known limits:**
+- If the host stops hosting and starts again, items left over from the first session are only on the host's screen.
+- If you give ammo or money, disconnect and rejoin, the pickup can slide back to you like a teammate's would.
+- Only tested with two players on one machine. Gamepad giving hasn't been tested on a real gamepad.
+
 ## 1.11.0 — Dark Lamp companions, Foul Fate allies, More RPG items
 
 Three things that only one player could see, two of them reported by players.

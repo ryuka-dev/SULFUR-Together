@@ -91,6 +91,7 @@ Your settings save automatically as you type. Quick keys still exist: [b]Page Do
 [*]Co-op downed / revive / death flow with an on-screen rescue prompt[/*]
 [*]Boss-encounter sync for several bosses (Cousin, Witch, Lucia, Desert boss, Terrorbaum, Black Guild Cardinal, …)[/*]
 [*]Synced destructible objects and player-dropped items[/*]
+[*]Give ammo and money to teammates from the inventory's ammo and money rows[/*]
 [*]Independent per-player character, inventory, equipment, progression, and save[/*]
 [*]Team marks: hitting an enemy a teammate just hit deals more damage, with tougher enemies to match (host settings)[/*]
 [*]Friendly-fire session setting (chosen by the host)[/*]
@@ -101,7 +102,7 @@ Your settings save automatically as you type. Quick keys still exist: [b]Page Do
 [/list]
 [color=DodgerBlue][b]Saves, inventory, and loot[/b][/color]
 
-SULFUR Together does [b]not[/b] use a shared character save. Each player keeps their own character, inventory, equipment, progression, personal loot, and save data. Items you deliberately drop into the world can be picked up by others. [b]Optional shared loot[/b] is available too — the host can turn on [i]Shared loot[/i] on the connect page, which shares enemy, crate, chest, and hatbox/register loot (first player to grab each item takes it). It is [b]off by default[/b]; otherwise each player gets their own loot as before.
+SULFUR Together does [b]not[/b] use a shared character save. Each player keeps their own character, inventory, equipment, progression, personal loot, and save data. Items you deliberately drop into the world can be picked up by others, and you can give ammo and money the same way: in the inventory, left click an ammo or money row to drop one box or 100 money (hold for more), or right click to drop all of it. [b]Optional shared loot[/b] is available too — the host can turn on [i]Shared loot[/i] on the connect page, which shares enemy, crate, chest, and hatbox/register loot (first player to grab each item takes it). It is [b]off by default[/b]; otherwise each player gets their own loot as before.
 
 [color=DodgerBlue][b]No-pause multiplayer[/b][/color]
 
@@ -446,6 +447,44 @@ SULFUR Together は他のMODを同期しません。他のMODが追加した内�
 
 [font=Arial Black][color=DarkOrange][size=5][b]Changelog[/b][/size][/color][/font]
 
+[color=RoyalBlue][b]1.12.0 — Give ammo and money to a teammate[/b][/color]
+
+You can now hand ammo and money to the rest of your group, and items left on the ground behave properly when
+someone leaves or joins.
+
+**1.12.0 is still built for SULFUR 1.0.7, but the network protocol changed (47 to 48), so everyone must update to
+1.12.0 together.**
+
+[b]New:[/b]
+[list]
+[*][b]Give ammo and money[/b] (issue #31). In a session, open the inventory and use the ammo and money rows the way the[/*]
+[/list]
+  stash uses them: a left click drops one box of that ammo or 100 money, holding the button keeps adding more, and a
+  right click drops all of it. It lands in front of you as a single pickup that pays exactly that amount to whoever
+  picks it up. It doesn't slide back to you, but you can still take it back with the interact key. On a gamepad,
+  use and use-all do the same. Only what's in your backpack can be given; money in the stash stays there. The
+  row's tooltip shows the two actions.
+
+[b]Fixed:[/b]
+[list]
+[*][b]Items on the ground could be duplicated when a session ended.[/b] Every player kept their own copy and could pick[/*]
+[/list]
+  it up. Now the host keeps the items when it stops hosting, and a client that leaves or loses the connection loses
+  sight of the items the host has (they stay in the host's world). A client's own drops that never reached the host
+  (for example, dropped while the host was in another level) stay with that client.
+[list]
+[*][b]Players who joined late, reconnected or were still loading didn't see items dropped before they arrived.[/b] When[/*]
+[/list]
+  they reach the host's level, the host now sends them everything still on the ground there.
+[list]
+[*][b]An insured item left on the floor went to every player's church[/b], not just to the player who dropped it.[/*]
+[/list]
+[b]Known limits:[/b]
+[list]
+[*]If the host stops hosting and starts again, items left over from the first session are only on the host's screen.[/*]
+[*]If you give ammo or money, disconnect and rejoin, the pickup can slide back to you like a teammate's would.[/*]
+[*]Only tested with two players on one machine. Gamepad giving hasn't been tested on a real gamepad.[/*]
+[/list]
 [color=RoyalBlue][b]1.11.0 — Dark Lamp companions, Foul Fate allies, More RPG items[/b][/color]
 
 Three things that only one player could see, two of them reported by players.

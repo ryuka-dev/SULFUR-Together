@@ -80,6 +80,7 @@ Your settings save automatically as you type. Quick keys still exist: **Page Dow
 - Co-op downed / revive / death flow with an on-screen rescue prompt
 - Boss-encounter sync for several bosses (Cousin, Witch, Lucia, Desert boss, Terrorbaum, Black Guild Cardinal, …)
 - Synced destructible objects and player-dropped items
+- Give ammo and money to teammates from the inventory's ammo and money rows
 - Independent per-player character, inventory, equipment, progression, and save
 - Team marks: hitting an enemy a teammate just hit deals more damage, with tougher enemies to match (host settings)
 - Friendly-fire session setting (chosen by the host)
@@ -90,7 +91,7 @@ Your settings save automatically as you type. Quick keys still exist: **Page Dow
 
 ### Saves, inventory, and loot
 
-SULFUR Together does **not** use a shared character save. Each player keeps their own character, inventory, equipment, progression, personal loot, and save data. Items you deliberately drop into the world can be picked up by others. **Optional shared loot** is available too — the host can turn on *Shared loot* on the connect page, which shares enemy, crate, chest, and hatbox/register loot (first player to grab each item takes it). It is **off by default**; otherwise each player gets their own loot as before.
+SULFUR Together does **not** use a shared character save. Each player keeps their own character, inventory, equipment, progression, personal loot, and save data. Items you deliberately drop into the world can be picked up by others, and you can give ammo and money the same way: in the inventory, left click an ammo or money row to drop one box or 100 money (hold for more), or right click to drop all of it. **Optional shared loot** is available too — the host can turn on *Shared loot* on the connect page, which shares enemy, crate, chest, and hatbox/register loot (first player to grab each item takes it). It is **off by default**; otherwise each player gets their own loot as before.
 
 ### No-pause multiplayer
 
