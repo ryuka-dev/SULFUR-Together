@@ -179,6 +179,28 @@ namespace SULFURTogether.Networking.Gameplay
             catch { return false; }
         }
 
+        // ---------------------------------------------------------------- Held
+
+        public static void WriteHeld(NetDataWriter w, NetWorldPickupHeld m)
+        {
+            w.Put(Version);
+            w.Put(m.OwnerPeerId ?? "");
+            w.Put(m.Seq);
+        }
+
+        public static bool TryReadHeld(NetDataReader r, out NetWorldPickupHeld m)
+        {
+            m = new NetWorldPickupHeld();
+            try
+            {
+                if (r.GetByte() != Version) return false;
+                m.OwnerPeerId = r.GetString();
+                m.Seq = r.GetUShort();
+                return true;
+            }
+            catch { return false; }
+        }
+
         // ---------------------------------------------------------------- helpers
 
         private static void PutUShortList(NetDataWriter w, ushort[] list)

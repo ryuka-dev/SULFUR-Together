@@ -124,6 +124,19 @@ namespace SULFURTogether.Networking.Gameplay
     }
 
     /// <summary>
+    /// WID-8 Host → the dropping client: "I hold your drop." Sent when the host has made its own copy of a client's
+    /// drop. A host in another level discards the spawn and sends nothing, so a client knows which of its drops exist
+    /// only in its own world: those stay with it when its link to the host ends.
+    /// </summary>
+    internal sealed class NetWorldPickupHeld
+    {
+        public string OwnerPeerId { get; set; } = "";
+        public ushort Seq         { get; set; }
+
+        public string Key => OwnerPeerId + "#" + Seq;
+    }
+
+    /// <summary>
     /// Host → All: "this world pickup was taken (or removed)." Every peer removes its local instance; the
     /// <see cref="TakenByPeerId"/> peer adds the item to its inventory (using the InventoryData it already holds from the
     /// spawn). Empty <see cref="TakenByPeerId"/> = removed without anyone taking it (reserved).

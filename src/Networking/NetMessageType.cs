@@ -511,5 +511,8 @@ namespace SULFURTogether.Networking
         /// <summary>CMP-2 client→host: the client's own Dark Lamp companion, for the host to spawn on the client's
         /// stand-in player — see CompanionSyncManager.</summary>
         CompanionSpawnRequest   = 108,
+
+        /// <summary>WID-8 host→dropping client: the host holds this client's world drop (see WorldPickupManager).</summary>
+        WorldPickupHeld         = 109,
     }
 }

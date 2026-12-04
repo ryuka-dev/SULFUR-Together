@@ -3106,9 +3106,15 @@ namespace SULFURTogether.Networking
                 var local = _runStates.LocalState;
                 if (!local.HasLevel || !local.IsStableGameState) return;
                 if (!_runStates.TryGetRemote(peerId, out var remote) || remote == null) return;
-                if (!remote.IsStableGameState) return;
                 bool requireSeed = Plugin.Cfg.EnableLevelSeedAuthority.Value; // as NetWorldPickupSpawn.MatchesScene on the client
-                if (!local.SameLevelInstanceAs(remote, requireSeed)) return;
+                if (!remote.IsStableGameState || !local.SameLevelInstanceAs(remote, requireSeed))
+                {
+                    // Away from this level, or loading: its copies may be gone (a level load clears them), so the next
+                    // arrival - into this same level instance too - gets a catch-up again. One it does not need is
+                    // harmless: the client skips keys it already mirrors.
+                    _pickupCatchUpSent.Remove(peerId);
+                    return;
+                }
 
                 string level = $"{local.ChapterName}|{local.LevelIndex}|{(local.HasLevelSeed ? local.LevelSeed.ToString() : "?")}";
                 if (_pickupCatchUpSent.TryGetValue(peerId, out var sent) && sent == level) return;
@@ -3165,7 +3171,12 @@ namespace SULFURTogether.Networking
 
                 var routed = Session.ItemIdMessageFilter.Apply(msg, _itemIds.Inbound(ItemIdPeerKey(peer)));
                 if (routed != null && routed.MatchesScene(_runStates.LocalState))
+                {
                     Gameplay.WorldPickupManager.ApplyRemoteSpawn(routed);
+                    // WID-8: tell the dropper this world now holds the drop; without it, it stays the dropper's alone.
+                    if (Gameplay.WorldPickupManager.IsTracked(routed.Key))
+                        SendWorldPickupHeld(peer, new Gameplay.NetWorldPickupHeld { OwnerPeerId = peerId, Seq = msg.Seq });
+                }
 
                 RelayWorldPickupSpawnToOtherClients(peer, msg);
                 return;
@@ -3260,6 +3271,33 @@ namespace SULFURTogether.Networking
                 return;
             }
             Gameplay.WorldPickupManager.ApplyRemoved(msg.Key, msg.TakenByPeerId);
+        }
+
+        private void SendWorldPickupHeld(NetPeer peer, Gameplay.NetWorldPickupHeld msg)
+        {
+            try
+            {
+                var w = NetMessage.For(NetMessageType.WorldPickupHeld);
+                Gameplay.NetWorldPickupCodec.WriteHeld(w, msg);
+                peer.Send(w, DeliveryMethod.ReliableOrdered);
+            }
+            catch (Exception ex)
+            {
+                NetLogger.Warn($"[WorldPickup] held send failed key={msg.Key}: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private void HandleWorldPickupHeld(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Client || peer != _hostPeer) return; // only the host vouches for its world
+            if (!Plugin.Cfg.EnableWorldItemDropSync.Value) return;
+            if (!Gameplay.NetWorldPickupCodec.TryReadHeld(reader, out var msg))
+            {
+                NetLogger.Warn("[WorldPickup] malformed WorldPickupHeld packet");
+                return;
+            }
+            if (msg.OwnerPeerId != _runStates.LocalState.PeerId) return; // about a drop of an earlier peer id
+            Gameplay.WorldPickupManager.ApplyHeld(msg.Key);
         }
 
         // WID-2: the owning peer's pickup came to rest — broadcast its authoritative position (same owner→Host→relay
@@ -4815,6 +4853,10 @@ namespace SULFURTogether.Networking
 
                     case NetMessageType.WorldPickupSettle:
                         HandleWorldPickupSettle(peer, reader);
+                        break;
+
+                    case NetMessageType.WorldPickupHeld:
+                        HandleWorldPickupHeld(peer, reader);
                         break;
 
                     case NetMessageType.WorldPickupRemoved:

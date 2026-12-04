@@ -40,6 +40,7 @@ namespace SULFURTogether.Networking.Gameplay
             // WID-2 rest-position sync (owner side only). We authoritatively settle our own drops and broadcast the
             // rest position once so mirrors — whose independent physics + co-op no-pause collisions diverge — snap to it.
             public bool    IsLocalOwner;
+            public bool    HostHolds;         // WID-8 (own drop, client): the host said it holds a copy
             public float   SpawnTime;
             public float   RestSince = -1f;   // when the body last began resting (-1 = moving)
             public bool    SettleSent;
@@ -154,12 +155,31 @@ namespace SULFURTogether.Networking.Gameplay
 
                 if (spawned != null)
                 {
+                    // An insured item on the floor is rescued into the church of every machine that holds it when the
+                    // level ends (Pickup.SetupAndSpawn registers any pickup with data). The insurance is the dropper's:
+                    // only its own copy keeps the registration.
+                    var loot = StaticInstance<LootManager>.Instance;
+                    if (data != null && loot != null) loot.DeregisterDroppedInsuredPickup(spawned);
                     Register(spawned, m.OwnerPeerId, m.Seq, item, data, m.HasData && m.Rotated);
                     if (Plugin.Cfg.LogWorldItemDropSync.Value)
                         NetLogger.Info($"[WorldPickup] mirror key={m.Key} item={item.name} hasData={m.HasData}");
                 }
             }
             catch (Exception ex) { NetLogger.Warn($"[WorldPickup] mirror failed: {ex.Message}"); }
+        }
+
+        /// <summary>Host: does this world hold the synced pickup with this key?</summary>
+        public static bool IsTracked(string key) => !string.IsNullOrEmpty(key) && _byKey.ContainsKey(key);
+
+        /// <summary>Client (WID-8): the host holds a copy of this client's drop, so it is the shared world's: when the
+        /// link ends it leaves this world with the other synced pickups (OnHostLinkEnded).</summary>
+        public static void ApplyHeld(string key)
+        {
+            if (string.IsNullOrEmpty(key) || !_byKey.TryGetValue(key, out var p) || p == null) return;
+            if (!_byPickup.TryGetValue(p, out var e) || !e.IsLocalOwner) return;
+            e.HostHolds = true;
+            if (Plugin.Cfg.LogWorldItemDropSync.Value)
+                NetLogger.Info($"[WorldPickup] host holds key={key}");
         }
 
         // ----------------------------------------------------------------- take (ExecutePickup prefix)
@@ -683,7 +703,6 @@ namespace SULFURTogether.Networking.Gameplay
             ForgetSession();
             _recentSpawns.Clear();
             _separationFan = 0;
-            _seq = 0;
         }
 
         // ----------------------------------------------------------------- catch-up (WID-7)
@@ -708,7 +727,7 @@ namespace SULFURTogether.Networking.Gameplay
                     if (p == null || e == null || p.ItemSO == null) continue;
                     if (_claimed.Contains(e.Key) || _deadKeys.Contains(e.Key)) continue;
                     var msg = BuildSpawnMessage(p, e.OwnerPeerId, e.Seq);
-                    msg.Position = p.transform.position;
+                    msg.Position = e.Animating ? e.AnimTo : p.transform.position; // mid-glide: where it comes to rest
                     result.Add(msg);
                 }
             }
@@ -723,8 +742,10 @@ namespace SULFURTogether.Networking.Gameplay
         // each machine take its own - one item, taken once per machine. So when a session ends for a machine its copies
         // go back to being single objects: the host's world keeps its own as ordinary pickups, and a client, whose
         // copies are mirrors of objects that stay in the host's world, takes them out of its world. A client's own
-        // drops included: they were given to the shared world when they landed. WID-7 sends them back to a client
-        // that comes back into the host's level (BuildCatchUp).
+        // drops included, once the host has said it holds them (WID-8, ApplyHeld): they were given to the shared world
+        // when they landed. One the host never took (it was in another level, or the link went before the drop arrived)
+        // exists in this world only and stays here. WID-7 sends the others back to a client that comes back into the
+        // host's level (BuildCatchUp).
 
         /// <summary>Host: hosting has ended. Takes already granted complete, then every synced pickup stays in this
         /// world as an ordinary pickup.</summary>
@@ -742,24 +763,25 @@ namespace SULFURTogether.Networking.Gameplay
         }
 
         /// <summary>Client: the link to the host has ended (left the session, or the connection dropped). Takes this
-        /// client was already granted complete, then every synced pickup leaves this world: they stay in the host's.
-        /// </summary>
+        /// client was already granted complete, then every synced pickup the host holds leaves this world: they stay in
+        /// the host's. This client's drops the host never held stay here as ordinary pickups.</summary>
         public static void OnHostLinkEnded(string localPeerId)
         {
             try
             {
                 DrainRemovals(localPeerId);
-                var pickups = new List<Pickup>(_byPickup.Keys);
-                int removed = 0;
-                foreach (var p in pickups)
+                var pickups = new List<Pickup>();
+                int kept = 0;
+                foreach (var kv in _byPickup)
                 {
-                    if (p == null) continue;
-                    RemoveWorldPickup(p);
-                    removed++;
+                    if (kv.Key == null) continue;
+                    if (kv.Value.IsLocalOwner && !kv.Value.HostHolds) { kept++; continue; }
+                    pickups.Add(kv.Key);
                 }
+                foreach (var p in pickups) RemoveWorldPickup(p);
                 ForgetSession();
                 if (Plugin.Cfg.LogWorldItemDropSync.Value)
-                    NetLogger.Info($"[WorldPickup] host link ended: {removed} synced pickup(s) removed (they stay in the host's world)");
+                    NetLogger.Info($"[WorldPickup] host link ended: {pickups.Count} synced pickup(s) removed (they stay in the host's world), {kept} own drop(s) the host never held kept here");
             }
             catch (Exception ex) { NetLogger.Warn($"[WorldPickup] host link end failed: {ex.Message}"); }
         }
@@ -777,8 +799,8 @@ namespace SULFURTogether.Networking.Gameplay
             }
         }
 
-        // The session's bookkeeping. The drop sequence is kept, so this machine's keys stay unique within the level
-        // whatever peer id the next session gives it.
+        // The session's bookkeeping. The drop sequence is never reset (not by a level load either), so a key this
+        // machine sends is new to the host whatever peer id it has and whatever the host still holds.
         private static void ForgetSession()
         {
             _byPickup.Clear();

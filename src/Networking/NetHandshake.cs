@@ -56,6 +56,7 @@ namespace SULFURTogether.Networking
         //     CompanionSpawnRequest (108). Wire shape and wire set must match.
         // 48: GV-1 — a WorldPickupSpawn whose identifier is the resource-parcel marker is worth its Quantity of ammo or
         //     money, not the pickup's fixed amount. Same wire shape; an end on 47 would pay a parcel out wrong.
+        //     WID-8 (same unreleased version) added WorldPickupHeld (109).
         public const int    ProtocolVersion  = 48;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main

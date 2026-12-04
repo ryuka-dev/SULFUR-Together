@@ -76,9 +76,10 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>
         /// Spawn <paramref name="amount"/> of <paramref name="resource"/> as one parcel where the local player looks,
         /// as <c>InventoryItem.DropFromPlayer</c> places a dropped item. Does not touch the counter: the caller has
-        /// already debited it and must refund on false.
+        /// already debited it and must refund on false. A give (<paramref name="toOthers"/>) is refused in a session whose
+        /// link cannot carry the parcel; a remainder of a parcel this player received is theirs and drops regardless.
         /// </summary>
-        public static bool TryDrop(WorldResources resource, int amount)
+        public static bool TryDrop(WorldResources resource, int amount, bool toOthers = true)
         {
             try
             {
@@ -91,7 +92,7 @@ namespace SULFURTogether.Networking.Gameplay
                 }
                 // In a session the parcel must reach the others; one whose item id cannot cross the link would exist
                 // only here, and taking it back would be all anyone could do with it.
-                if (NetGameplaySyncBridge.IsSessionActive && !NetGameplaySyncBridge.CanMirrorItemId(item.id.value))
+                if (toOthers && NetGameplaySyncBridge.IsSessionActive && !NetGameplaySyncBridge.CanMirrorItemId(item.id.value))
                 {
                     NetLogger.Warn($"[Give] {item.name} cannot be sent to the other players; nothing dropped");
                     return false;
@@ -284,7 +285,7 @@ namespace SULFURTogether.Networking.Gameplay
             _pendingDrops.Clear();
             foreach (var d in batch)
             {
-                if (!TryDrop(d.Resource, d.Amount))
+                if (!TryDrop(d.Resource, d.Amount, toOthers: false))
                     NetLogger.Warn($"[Give] {d.Amount} {d.Resource} that did not fit could not be dropped again and is lost");
             }
         }

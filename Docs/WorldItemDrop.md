@@ -62,7 +62,14 @@ difference: when the host takes a pickup its own container spawned, the containe
 animation, as in single player.
 
 `MatchesScene` (chapter|level|seed) gates cross-level spawns; `_deadKeys` drops out-of-order spawns for an
-already-taken pickup; registry cleared on `GoToLevel`/`ClearLevel` (alongside the Breakable registry).
+already-taken pickup; registry cleared on `GoToLevel`/`ClearLevel` (alongside the Breakable registry). The drop
+sequence is never reset, so a key a machine sends is new to the host even when the host still holds that machine's
+drops from an earlier visit to the same level.
+
+**Insurance.** The game registers every pickup that carries item data and an insurance attachment, and on leaving
+the level adds each registered one to that machine's church collection (`LootManager.RescueDroppedInsuredItems`).
+A mirror carries the item data, so it would add the dropper's insured item to every machine's collection; a mirror
+is deregistered as it spawns, and only the dropper's own copy keeps the insurance.
 
 ## When a session ends (WID-6)
 
@@ -74,7 +81,10 @@ host connection):
 - **The host stops hosting** (`WorldPickupManager.OnHostingEnded`): every synced pickup stays in its world as an
   ordinary pickup.
 - **A client's link to the host ends**, by leaving or by losing the connection (`OnHostLinkEnded`): every synced
-  pickup leaves the client's world, its own drops included. They stay in the host's world.
+  pickup the host holds leaves the client's world, its own drops included. They stay in the host's world. The host
+  says which of a client's drops it holds (WID-8, `WorldPickupHeld`, sent when it makes its copy); a drop it never
+  took, because it was in another level when the drop arrived or the link went first, exists in the client's world
+  only and stays there as an ordinary pickup.
 - **A client leaves the host's session**: nothing changes on the host; the rest keep taking the pickups through it.
 
 Either way the takes this machine was already granted are completed first, and the bookkeeping is cleared, so a
@@ -93,7 +103,8 @@ when a client arrives in the host's level, the host sends it every synced pickup
 - **Arrived** is read from the run-state reports: both ends report the same chapter, level and (when the seed
   decides, as for `MatchesScene`) seed, and neither is loading; a client on the press-to-continue screen still
   reports `Loading`. Checked when a client's report comes in and on the run-state timer, since the host may be the
-  one that finishes loading last. Once per client and level instance; forgotten when the client leaves.
+  one that finishes loading last. Once per client and level instance; forgotten when the client leaves, and when
+  it reports another level or loading, so it gets the catch-up again when it comes back into the same level.
 - **What is sent:** the ordinary `WorldPickupSpawn`, one per pickup, with the owner and key it is registered under and
   where it lies now. Pickups already granted to a taker are left out. Nothing new on the wire.
 - **On the client** the usual rules apply: a key it already mirrors or knows is gone is skipped, its own drops are
@@ -177,8 +188,8 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
 
 | File | Role |
 |------|------|
-| `NetMessageType` `48/49/50/75` | `WorldPickupSpawn` / `WorldPickupTakeRequest` / `WorldPickupRemoved` / `WorldPickupSettle` |
-| `Gameplay/NetWorldPickup.cs` | 4 DTOs (spawn payload + take + removed + settle) |
+| `NetMessageType` `48/49/50/75/109` | `WorldPickupSpawn` / `WorldPickupTakeRequest` / `WorldPickupRemoved` / `WorldPickupSettle` / `WorldPickupHeld` |
+| `Gameplay/NetWorldPickup.cs` | 5 DTOs (spawn payload + take + removed + settle + held) |
 | `Gameplay/NetWorldPickupCodec.cs` | wire codecs (manual) |
 | `Gameplay/WorldPickupManager.cs` | registry, capture/mirror, take arbitration, deferred removal, settle tracking + `ApplySettle`, spawn separation, `Tick`, `Clear` |
 | `Patches/PickupPatches.cs` | `InteractionManager.SpawnPickup` postfix (capture + separation) / `ExecutePickup` prefix / `RemovePickup` prefix |
@@ -187,7 +198,7 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
 | `UI/ResourceGiveGesture.cs`, `Patches/ResourceGivePatches.cs` | GV-2 the inventory's ammo and money rows give in a session |
 | `NetService.cs` | broadcast/send/handle/relay + dispatch + `Tick` drain + `LocalPeerId` |
 | `NetGameplaySyncBridge` | `IsHost` / `LocalPeerId` / report methods |
-| `NetHandshake` | `ProtocolVersion` (WID-2 added `WorldPickupSettle`; 48 for GV-1 parcels) |
+| `NetHandshake` | `ProtocolVersion` (WID-2 added `WorldPickupSettle`; 48 for GV-1 parcels and WID-8 `WorldPickupHeld`) |
 | `CoopConfig` `[WorldItems]` | `EnableWorldItemDropSync`, `LogWorldItemDropSync` (on), `ShareAllLoot` (off) |
 
 ## Known boundaries (v1)
@@ -209,6 +220,15 @@ some auto-consumed pickup grants it, which is the six ammo types and money.
   up instantly). Acceptable for low-frequency player drops.
 - **A take in flight when the link drops:** a client that asked for a pickup and loses the host before the grant
   arrives does not get it, and the host has already removed it. Takes one round trip to hit.
+- **A held notice lost with the link:** a client drop the host took just before the connection dropped, whose
+  `WorldPickupHeld` never arrived, stays in both worlds. One round trip to hit; the item is doubled, not lost.
+- **Insurance of a drop left behind:** a client's insured drop that the host holds leaves the client's world when
+  the link ends, and the host's copy is a mirror without the insurance, so nobody's church gets it back.
+- **A parcel back to its giver after a reconnect:** the catch-up copy of a parcel reaches the client that gave it,
+  now under a new peer id, as an ordinary mirror, which slides to the nearest player like any ammo or money. A giver
+  standing next to it takes it back (paid once).
+- **Catch-up burst:** with shared loot on, the host holds the level's loot too and a catch-up sends all of it at
+  once; the client spawns it in one frame.
 - Reversible: `EnableWorldItemDropSync = false`.
 
 ## Validation (LogOutput115, 2026-06-25) — PASSED
