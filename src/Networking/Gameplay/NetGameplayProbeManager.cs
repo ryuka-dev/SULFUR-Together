@@ -9877,14 +9877,14 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>#25, CLIENT: called by a boss forward once it has matched its target. The boss copy here is driven
         /// by the host, which simulates the same environment itself, so damage that isn't this player's is dropped:
         /// not applied locally, not forwarded. Returns true when the caller should swallow the hit.</summary>
-        public static bool ShouldSwallowNonPlayerBossDamage(object? source, string target)
+        public static bool ShouldSwallowNonPlayerBossDamage(object? source, string target, string? role = null)
         {
             if (!IsConfidentlyNotLocalPlayerDamage(source)) return false;
             _clientBossNonPlayerSwallowed++;
             if (Plugin.Cfg.LogClientHitRequests.Value && _clientBossNonPlayerSamplesLogged < 12)
             {
                 _clientBossNonPlayerSamplesLogged++;
-                NetLogger.Info($"[ClientHit] dropped non-player damage on boss target={target} total={_clientBossNonPlayerSwallowed} source={DescribeDamageSource(source)}");
+                NetLogger.Info($"[ClientHit] dropped non-player damage on boss target={target}{(role != null ? "/" + role : "")} total={_clientBossNonPlayerSwallowed} source={DescribeDamageSource(source)}");
             }
             return true;
         }

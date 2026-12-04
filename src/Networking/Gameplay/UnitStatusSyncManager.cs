@@ -268,16 +268,19 @@ namespace SULFURTogether.Networking.Gameplay
                 // and follows. With the host's player as applier, all of that was credited to (and followed) the host:
                 // the host's damage numbers showed the client's Crusader procs, and the host's lifesteal fed on them.
                 // Without a ghost (downed, between scenes) there is no unit for that player on this end. The applier is
-                // then written as null, which the game already handles: a tick or a Crusader proc carries no source unit
+                // then written as null, which the game already handles for most statuses: a tick carries no source unit
                 // (no lifesteal for anyone, no thorns back), and frozen-solid shatters as the host's player by itself.
                 // Null is written rather than skipped so an earlier applier (say, the host's own poison) doesn't keep
-                // the credit for this one. Charmed is the exception: with no applier the enemy keeps its faction, so the
-                // host's player stays its fallback and the enemy fights for the players.
+                // the credit for this one. Two statuses keep the host's player as fallback. Charmed: with no applier the
+                // enemy keeps its faction. Crusader: its proc copies the hit that triggers it (the host's own shot has
+                // isPlayer set and an alert position) and swaps in the applier as source unit, and the game then reports
+                // that source to the enemy's AI without a null check — a null applier would throw inside the host's hit,
+                // after the health was taken and before the death check.
                 Unit? peerUnit = RemoteHitResolver.ResolvePeerUnit(peerId);
-                Unit? charmFallback = null;
+                Unit? hostFallback = null;
                 if (peerUnit == null)
                 {
-                    try { charmFallback = GameManager.Instance != null ? GameManager.Instance.PlayerUnit : null; } catch { }
+                    try { hostFallback = GameManager.Instance != null ? GameManager.Instance.PlayerUnit : null; } catch { }
                 }
 
                 var attrs  = request.Attributes ?? Array.Empty<ushort>();
@@ -299,7 +302,8 @@ namespace SULFURTogether.Networking.Gameplay
 
                     var id = (EntityAttributes)attribute;
                     Unit? applier = peerUnit != null ? peerUnit
-                                  : id == EntityAttributes.NegativeEffect_Charmed ? charmFallback : null;
+                                  : id == EntityAttributes.NegativeEffect_Charmed || id == EntityAttributes.NegativeEffect_Crusader
+                                      ? hostFallback : null;
                     npc.RegisterAppliedStatus(id, applier!);
                     // Vanilla path: resistances, diminishing returns, the protected-NPC guard and the per-attribute cap
                     // all live inside ModifyStatus, and its owner callback raises the effect + the ST-2 start edge.
