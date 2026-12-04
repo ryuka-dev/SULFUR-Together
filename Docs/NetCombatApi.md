@@ -148,10 +148,12 @@ True / the session peer id while the host settles a remote peer's hit — includ
 
 Damage outside that scope is not always the host's. A status a client applied (poison, burning, frozen-solid's
 shatter, ...) later ticks on the host outside the scope, with the client's stand-in unit as `sourceUnit` and
-`isPlayer` false. Conversely, inside the scope a Crusader proc can carry the host's own player as `sourceUnit` when the
-host applied that Crusader, or when the client had no stand-in at the time. To tell "the host player's damage" apart,
-combine both: outside the scope **and** `isPlayer || sourceUnit.isPlayer` — and null-check `sourceUnit`, which can be
-null for a remote hit.
+`isPlayer` false. If the client had no stand-in when the status landed (downed, between scenes), those ticks carry a
+null `sourceUnit` instead, as an unattributed tick does in the base game: nobody's lifesteal and no thorns. Charmed is
+the one exception: with no stand-in it is applied as the host's player, so the enemy still changes sides. Conversely,
+inside the scope a Crusader proc carries the host's own player as `sourceUnit` when the host applied that Crusader. To
+tell "the host player's damage" apart, combine both: outside the scope **and** `isPlayer || sourceUnit.isPlayer` — and
+null-check `sourceUnit`, which can be null for a remote hit and for a tick.
 
 ### `LocalHostHitMultiplier` (host, API 2)
 
