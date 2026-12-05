@@ -30,6 +30,16 @@ namespace SULFURTogether.Networking.Gameplay
         // Deterministic spawn-position key of the broken Breakable (world space).
         public Vector3 Position { get; set; }
 
+        /// <summary>RS-7: the breaking peer's own player damaged it (the game's <c>Unit.damagedByPlayer</c>) — the
+        /// run-stats "destructibles" count. An enemy's explosion or a barrel rolling into it still breaks it on every
+        /// end, but is nobody's.</summary>
+        public bool ByPlayer { get; set; }
+
+        /// <summary>RS-7: this breakable's identity within the run, for counting a break once when both ends report it.
+        /// The spawn position is rounded: both ends generate it from the same seed, but it is a float.</summary>
+        public string StatsKey
+            => $"{ChapterName}:{LevelIndex}:{Mathf.RoundToInt(Position.x * 10f)}:{Mathf.RoundToInt(Position.y * 10f)}:{Mathf.RoundToInt(Position.z * 10f)}";
+
         public bool MatchesScene(NetRunState localState)
         {
             if (!localState.HasLevel) return false;

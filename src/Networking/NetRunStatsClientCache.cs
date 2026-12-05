@@ -35,6 +35,10 @@ namespace SULFURTogether.Networking
             PendingRunEndDisplay = true;
         }
 
+        /// <summary>RS-7: the link to a host ended. Run numbers are per host process (they start again at 1 in each),
+        /// so the next host's first runs must not be dropped as already seen. A result still waiting to be shown stays.</summary>
+        public static void ResetSequence() => _lastAppliedRunSeq = -1;
+
         public static void ConsumeAndClear()
         {
             PendingRunEndDisplay = false;

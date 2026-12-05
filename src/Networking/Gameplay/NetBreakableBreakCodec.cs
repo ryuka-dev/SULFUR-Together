@@ -4,7 +4,7 @@ namespace SULFURTogether.Networking.Gameplay
 {
     internal static class NetBreakableBreakCodec
     {
-        private const byte Version = 1;
+        private const byte Version = 2; // 2: RS-7 ByPlayer
 
         public static void Write(NetDataWriter w, NetBreakableBreak m)
         {
@@ -18,6 +18,7 @@ namespace SULFURTogether.Networking.Gameplay
             w.Put(m.SentAt);
 
             w.Put(m.Position.x); w.Put(m.Position.y); w.Put(m.Position.z);
+            w.Put(m.ByPlayer);
         }
 
         public static bool TryRead(NetDataReader r, out NetBreakableBreak m)
@@ -37,6 +38,7 @@ namespace SULFURTogether.Networking.Gameplay
                 m.SentAt   = r.GetFloat();
 
                 m.Position = new UnityEngine.Vector3(r.GetFloat(), r.GetFloat(), r.GetFloat());
+                m.ByPlayer = r.GetBool();
                 return true;
             }
             catch

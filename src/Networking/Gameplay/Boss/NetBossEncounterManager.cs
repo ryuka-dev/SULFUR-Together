@@ -3657,6 +3657,34 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         /// <summary>CLIENT: called from the Npc.ReceiveDamage prefix when the normal puppet/roster hit path did NOT
         /// claim this hit. If the hit Unit is a registered boss's target (main body this phase), route the hit to the
         /// Host through the real boss damage pipeline and suppress local damage (return true). Never throws.</summary>
+        /// <summary>RS-7: true when <paramref name="unit"/> is a registered boss's hit target whose damage the game passes
+        /// on to a separate health unit (a Witch phase body → the main witch, through <c>OnDamageMainWitch</c>). Only the
+        /// health unit's loss is the boss's damage; run stats count that one.</summary>
+        public static bool ForwardsDamageToSeparateHealth(object unit)
+        {
+            if (!Enabled || unit == null) return false;
+            try
+            {
+                lock (_lock)
+                {
+                    if (_registry.Count == 0) return false;
+                    foreach (var kv in _registry)
+                    {
+                        var e = kv.Value;
+                        if (!(e.Component is UnityEngine.Object uo) || uo == null) continue;
+                        string? role = null;
+                        try { role = e.Adapter.ResolveHitTargetRole(e.Component, unit); } catch { }
+                        if (role == null) continue;
+                        object? health = null;
+                        try { health = e.Adapter.GetHealthUnit(e.Component); } catch { }
+                        return health != null && !ReferenceEquals(health, unit);
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static bool TryClientBossHit(object hitUnit, float damage, int damageTypeInt, object? source, object[]? args = null)
         {
             try

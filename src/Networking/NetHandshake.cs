@@ -57,7 +57,9 @@ namespace SULFURTogether.Networking
         // 48: GV-1 — a WorldPickupSpawn whose identifier is the resource-parcel marker is worth its Quantity of ammo or
         //     money, not the pickup's fixed amount. Same wire shape; an end on 47 would pay a parcel out wrong.
         //     WID-8 (same unreleased version) added WorldPickupHeld (109).
-        public const int    ProtocolVersion  = 48;
+        // 49: RS-7 — BreakableBreak's codec is 2: whether the breaking player caused the break, which the run stats
+        //     count. An end on 48 cannot read the other's breaks.
+        public const int    ProtocolVersion  = 49;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
         /// thread at first use; the handshake is written and read from the main-thread network poll.</summary>

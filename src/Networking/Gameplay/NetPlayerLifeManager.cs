@@ -654,13 +654,11 @@ namespace SULFURTogether.Networking.Gameplay
             _localNativeDeathCommitted = false;
             _localDownedAt = Time.realtimeSinceStartup;
 
-            // RS-1: this may be the Host's own native lethal hit being intercepted here (Unit.Die called from
-            // inside the still-executing Unit.ReceiveDamage). StabilizeDownedLocalPlayer below heals the unit
+            // RS-1: this may be a native lethal hit on this end's player being intercepted here (Unit.Die called
+            // from inside the still-executing Unit.ReceiveDamage). StabilizeDownedLocalPlayer below heals the unit
             // back up before ReceiveDamage's postfix ever reads "after HP", so resolve the pending damage-taken
-            // now, using the pre-hit HP, before that healed value can mask it. No-op on a Client (that path
-            // reports its own damage-taken explicitly via ReportActualDamageTakenToHost).
-            if (NetConfig.GetMode() == NetMode.Host)
-                NetRunStatsManager.ResolveHostOwnPlayerDowned();
+            // now, using the pre-hit HP, before that healed value can mask it.
+            NetRunStatsManager.ResolveLocalPlayerDowned();
 
             StabilizeDownedLocalPlayer("enter downed");
             PublishLocalLifeState(NetPlayerLifeStateKind.Downed, "", source);
@@ -1230,10 +1228,7 @@ namespace SULFURTogether.Networking.Gameplay
                 catch (Exception ex) { NetLogger.Warn($"[EnemyDamageAuthority] ReceiveDamage path failed: {ex.GetType().Name}: {ex.Message}"); }
                 finally { if (HostDamageApplyDepth > 0) HostDamageApplyDepth--; }
                 if (ok)
-                {
-                    ReportActualDamageTakenToHost(beforeHp - GetUnitCurrentHealth(unit));
-                    return; // native path handled health + feedback + death/downed
-                }
+                    return; // native path handled health + feedback + death/downed (and the run-stats measure: RS-7)
                 // else fall through to the raw health-write path below.
             }
 
@@ -1248,13 +1243,13 @@ namespace SULFURTogether.Networking.Gameplay
             if (next <= 0f)
             {
                 try { HostDamageApplyDepth++; SetUnitCurrentHealth(unit, 0f); } finally { if (HostDamageApplyDepth > 0) HostDamageApplyDepth--; }
-                ReportActualDamageTakenToHost(beforeHp);
+                NetRunStatsManager.RecordLocalPlayerDamageTaken(beforeHp);
                 EnterLocalDownedState(unit, "host enemy damage/" + state.Reason);
                 return;
             }
 
             try { HostDamageApplyDepth++; SetUnitCurrentHealth(unit, next); } finally { if (HostDamageApplyDepth > 0) HostDamageApplyDepth--; }
-            ReportActualDamageTakenToHost(beforeHp - next);
+            NetRunStatsManager.RecordLocalPlayerDamageTaken(beforeHp - next);
             // Diag: does the write stick immediately? (client HP keeps re-reading 100 → write not persisting / reset).
             if (Plugin.Cfg.LogEnemyHostDamageAuthority.Value)
             {
@@ -1285,7 +1280,7 @@ namespace SULFURTogether.Networking.Gameplay
         // RS-1: report the real, post-mitigation damage this Client's own player just took, so the Host's run-stats
         // tracker (the only place that decides final displayed content) gets an accurate number — the Host cannot
         // compute this itself, since the actual HP deduction only ever happens on this Client's own machine.
-        private static void ReportActualDamageTakenToHost(float actualAmount)
+        internal static void ReportActualDamageTakenToHost(float actualAmount)
         {
             if (actualAmount <= 0f) return;
             if (NetConfig.GetMode() != NetMode.Client) return;

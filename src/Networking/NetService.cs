@@ -266,6 +266,8 @@ namespace SULFURTogether.Networking
             NetSessionSettings.ResetSession();
             Gameplay.ClientHitTracker.Reset();       // HR-2: every outstanding hit resolves (Lost) before the session goes
             Gameplay.RemoteHitResolver.ResetSession();
+            Gameplay.NetRunStatsManager.ResetSession(); // RS-7: a run left unfinished is not carried into the next session
+            NetRunStatsClientCache.ResetSequence();
             Gameplay.CompanionSyncManager.ResetSession(); // CMP-2: queued companion requests belong to this session
             Vote.CoopVoteManager.Reset(); // VOTE-1: clear any in-flight vote
             CoopDevAuthority.OnSessionEnded("networking stopped"); // DEV-1: back to solo → follow local entitlement
@@ -1930,7 +1932,8 @@ namespace SULFURTogether.Networking
             msg.SentAt = Now();
 
             // RS-1: this fires on the peer that broke it — when that's the Host itself, this is the Host's own break.
-            Gameplay.NetRunStatsManager.RecordDestructibleDestroyed(msg.PeerId);
+            // RS-7: only a break the player caused counts (not an enemy's explosion or a rolling barrel).
+            if (msg.ByPlayer) Gameplay.NetRunStatsManager.RecordDestructibleDestroyed(msg.PeerId, msg.StatsKey);
 
             if (_mode == NetMode.Host)
             {
@@ -1976,10 +1979,13 @@ namespace SULFURTogether.Networking
                     return;
                 }
                 msg.PeerId = peerId;
-                Gameplay.NetRunStatsManager.RecordDestructibleDestroyed(peerId);
 
                 if (msg.MatchesScene(_runStates.LocalState))
+                {
+                    // RS-7: a break from another level is not this run's; one the player didn't cause is nobody's.
+                    if (msg.ByPlayer) Gameplay.NetRunStatsManager.RecordDestructibleDestroyed(peerId, msg.StatsKey);
                     Gameplay.BreakableBreakManager.ApplyRemoteBreak(msg);
+                }
 
                 RelayBreakableBreakToOtherClients(peer, msg);
                 return;
@@ -6562,6 +6568,7 @@ namespace SULFURTogether.Networking
                     // SR-4: the question was about this connection. It is not carried over to a reconnect.
                     Session.NetContentConsent.Cancel("link-lost");
                     Gameplay.ClientHitTracker.Reset(); // HR-2: no result can arrive any more — resolve what is outstanding as Lost
+                    NetRunStatsClientCache.ResetSequence(); // RS-7: the next host numbers its runs from 1
                     Gameplay.WorldPickupManager.OnHostLinkEnded(LocalPeerId); // WID-6: the synced pickups stay in the host's world
                     NetClientJoinFlow.LeaveSession("disconnect");
                     CoopDevAuthority.OnSessionEnded("host connection lost"); // DEV-1: revert to local entitlement while disconnected

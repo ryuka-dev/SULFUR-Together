@@ -108,10 +108,13 @@ namespace SULFURTogether.Networking.Gameplay
 
                 Vector3 key = ResolveSpawnPos(b);
 
+                bool byPlayer = false;
+                try { byPlayer = b.damagedByPlayer; } catch { }
                 var msg = new NetBreakableBreak
                 {
                     Sequence = ++_captureSeq,
                     Position = key,
+                    ByPlayer = byPlayer,
                 };
 
                 NetGameplaySyncBridge.ReportLocalBreakableBreak(msg);

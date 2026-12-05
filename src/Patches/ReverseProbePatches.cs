@@ -1451,11 +1451,12 @@ namespace SULFURTogether.Patches
                 // Deliberately keyed on IsLocalPlayerUnit (the canonical, broader player-identity check this file
                 // already relies on for downed/revive) rather than GetUnitCategory's narrower exact-type-name
                 // match, which can disagree with it for the same instance.
-                if (damage > 0f && NetConfig.GetMode() == NetMode.Host
+                // RS-7: a client measures its own player the same way and reports the amount to the host.
+                if (damage > 0f && NetConfig.GetMode() != NetMode.Off
                     && NetPlayerLifeManager.IsLocalPlayerUnit(__instance)
-                    && NetGameplayProbeManager.TryReadBossUnitHealth(__instance, out float hostPlayerBeforeHp, out _))
+                    && NetGameplayProbeManager.TryReadBossUnitHealth(__instance, out float localPlayerBeforeHp, out _))
                 {
-                    NetRunStatsManager.NoteHostOwnPlayerBeforeHp(hostPlayerBeforeHp);
+                    NetRunStatsManager.NoteLocalPlayerBeforeHp(localPlayerBeforeHp);
                 }
 
                 if (Cfg.LogUnitReceiveDamage.Value)   // high-frequency per-hit line — separately gated so the functional patch can stay always-on
@@ -1483,11 +1484,11 @@ namespace SULFURTogether.Patches
                         NetRunStatsManager.ResolvePendingLocalHit(NetRunStatsManager.EntityKey(__instance), npcAfterHp);
                     }
                 }
-                else if (NetConfig.GetMode() == NetMode.Host
+                else if (NetConfig.GetMode() != NetMode.Off
                     && NetPlayerLifeManager.IsLocalPlayerUnit(__instance)
                     && NetGameplayProbeManager.TryReadBossUnitHealth(__instance, out float playerAfterHp, out _))
                 {
-                    NetRunStatsManager.ResolveHostOwnPlayerDamageTaken(playerAfterHp);
+                    NetRunStatsManager.ResolveLocalPlayerDamageTaken(playerAfterHp);
                 }
             }
             catch (Exception ex) { Log.Error($"[Unit.ReceiveDamage.Post] {ex.Message}"); }
@@ -1896,14 +1897,17 @@ namespace SULFURTogether.Patches
                 if (damage > 0f) SULFURTogether.Networking.Gameplay.EndlessSyncManager.RecordHostSideDamager(__instance);
 
                 // RS-1: reaching this fallthrough (past all client-redirect / boss-claim checks above) on the HOST
-                // means this is the Host's own local hit on a regular enemy. Cache "before" HP (prefix runs before
-                // the real deduction) so Unit_ReceiveDamage_Post can report the actual delta once the hit is
-                // confirmed to have come from the Host's own player, not physics/environment.
+                // means the host's game is settling this damage by itself. Cache "before" HP (prefix runs before the
+                // real deduction) so Unit_ReceiveDamage_Post can report the actual delta — RS-7: for whichever player
+                // the damage belongs to (the host's hit or summon, a status tick by its applier), never the
+                // environment's. A Witch phase body forwards every hit to the main witch, whose own ReceiveDamage is
+                // the one counted; counting both counted the host's Witch damage twice.
                 if (damage > 0f && NetConfig.GetMode() == NetMode.Host
-                    && NetGameplayProbeManager.IsConfidentPlayerDamageSource(source)
+                    && NetRunStatsManager.TryGetHostSideDamagePeer(source, RunStatsHostPeerId(), out string damagePeer)
+                    && !SULFURTogether.Networking.Gameplay.Boss.NetBossEncounterManager.ForwardsDamageToSeparateHealth(__instance)
                     && NetGameplayProbeManager.TryReadBossUnitHealth(__instance, out float npcBeforeHp, out _))
                 {
-                    NetRunStatsManager.NotePendingLocalHit(NetRunStatsManager.EntityKey(__instance), RunStatsHostPeerId(), npcBeforeHp);
+                    NetRunStatsManager.NotePendingLocalHit(NetRunStatsManager.EntityKey(__instance), damagePeer, npcBeforeHp);
                 }
 
                 if (Cfg.LogUnitReceiveDamage.Value)   // high-frequency per-hit line — separately gated so the functional patch stays always-on
