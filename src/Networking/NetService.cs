@@ -269,6 +269,7 @@ namespace SULFURTogether.Networking
             Gameplay.NetRunStatsManager.ResetSession(); // RS-7: a run left unfinished is not carried into the next session
             NetRunStatsClientCache.ResetSequence();
             Gameplay.CompanionSyncManager.ResetSession(); // CMP-2: queued companion requests belong to this session
+            Gameplay.SummonSyncManager.ResetSession();    // HR-13: summon owners and request budgets belong to this session
             Vote.CoopVoteManager.Reset(); // VOTE-1: clear any in-flight vote
             CoopDevAuthority.OnSessionEnded("networking stopped"); // DEV-1: back to solo → follow local entitlement
             Gameplay.NetPlayerLifeManager.OnSessionEnded("networking stopped"); // DR-8: a downed player stands up
@@ -1720,6 +1721,32 @@ namespace SULFURTogether.Networking
             // Only a peer that finished the handshake has a session id; a request from anything else is not a player's.
             if (!_peerIds.TryGetValue(peer, out var peerId) || string.IsNullOrEmpty(peerId)) return;
             Gameplay.CompanionSyncManager.HostHandleRequest(peerId, msg);
+        }
+
+        // HR-13: client → host, the local player's Cryo Snakes or Teslacold.
+        internal void SendSummonSpawnRequest(Gameplay.NetSummonSpawnRequest msg)
+        {
+            if (_mode != NetMode.Client || _hostPeer == null || msg == null) return;
+            try
+            {
+                var w = NetMessage.For(NetMessageType.SummonSpawnRequest);
+                Gameplay.NetSummonSpawnRequestCodec.Write(w, msg);
+                _hostPeer.Send(w, DeliveryMethod.ReliableOrdered);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Summons] failed to send summon request: {ex.Message}"); }
+        }
+
+        private void HandleSummonSpawnRequest(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Host) return;
+            if (!Gameplay.NetSummonSpawnRequestCodec.TryRead(reader, out var msg))
+            {
+                NetLogger.Warn("[Summons] malformed SummonSpawnRequest packet");
+                return;
+            }
+            // Only a peer that finished the handshake has a session id; a request from anything else is not a player's.
+            if (!_peerIds.TryGetValue(peer, out var peerId) || string.IsNullOrEmpty(peerId)) return;
+            Gameplay.SummonSyncManager.HostHandleRequest(peerId, msg);
         }
 
         private void HandleEndlessWorldCard(NetPeer peer, NetDataReader reader)
@@ -4763,6 +4790,9 @@ namespace SULFURTogether.Networking
                         break;
                     case NetMessageType.CompanionSpawnRequest:
                         HandleCompanionSpawnRequest(peer, reader);
+                        break;
+                    case NetMessageType.SummonSpawnRequest:
+                        HandleSummonSpawnRequest(peer, reader);
                         break;
                     case NetMessageType.EndlessCardManifest:
                         HandleEndlessCardManifest(peer, reader);

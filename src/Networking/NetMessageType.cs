@@ -514,5 +514,9 @@ namespace SULFURTogether.Networking
 
         /// <summary>WID-8 host→dropping client: the host holds this client's world drop (see WorldPickupManager).</summary>
         WorldPickupHeld         = 109,
+
+        /// <summary>HR-13 client→host: the client's Cryo Snakes or Teslacold, for the host to spawn on its behalf — see
+        /// SummonSyncManager.</summary>
+        SummonSpawnRequest      = 110,
     }
 }

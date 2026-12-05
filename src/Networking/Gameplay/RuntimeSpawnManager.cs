@@ -239,6 +239,9 @@ namespace SULFURTogether.Networking.Gameplay
             // SM-1: a Black Guild Sapper's mine (InstantiateMine → mineSO.SpawnUnitAsync(GameManager, …)). Only the host's sapper
             // lays mines (SapperMinePatches stops a client's copy), so the host's mine is one-sided and safe to mirror.
             if (SapperMineSync.HostSpawnDepth > 0) return SapperMineSync.Source;
+            // HR-13: a player's Cryo Snakes or Teslacold — the host player's own (its spawner runs on the shooter's end
+            // only), or one a client asked the host for (SummonSyncManager.HostSpawn, owner GameManager).
+            if (tn == "CryoSnakesSpawner" || tn == "TeslacoldSpawner" || SummonSyncManager.HostSpawnDepth > 0) return SummonSyncManager.Source;
             return null;
         }
 
@@ -255,13 +258,25 @@ namespace SULFURTogether.Networking.Gameplay
             if (hostIdx <= 0 && !mine) { Plugin.Log.Warn($"[RuntimeSpawn] host skip src={source} unitId={unitIdValue}: spawnIndex not ready"); return; }
             if (!NetBossEncounterManager.TryGetRunContext(out string chap, out int lvl, out bool hasSeed, out int seed)) { chap = ""; lvl = -1; }
             float rotY = 0f;
-            try { if (spawnedUnit is Component c && c != null) rotY = c.transform.eulerAngles.y; } catch { }
+            Quaternion rot = Quaternion.identity;
+            try { if (spawnedUnit is Component c && c != null) { rot = c.transform.rotation; rotY = rot.eulerAngles.y; } } catch { }
 
             var msg = new NetRuntimeSpawn
             {
-                UnitIdValue = unitIdValue, Position = position, RotationY = rotY, HostSpawnIndex = hostIdx,
+                UnitIdValue = unitIdValue, Position = position, RotationY = rotY, Rotation = rot, HostSpawnIndex = hostIdx,
                 ChapterName = chap, LevelIndex = lvl, HasSeed = hasSeed, Seed = seed, Source = source,
             };
+            // HR-13: a player's summon goes out once the game has initialised it, with the values it was given.
+            if (string.Equals(source, SummonSyncManager.Source, StringComparison.Ordinal)
+                && SummonSyncManager.HoldUntilInitiated(spawnedUnit, msg)) return;
+            SendHostRuntimeSpawn(spawnedUnit, msg, mine);
+        }
+
+        /// <summary>HOST: send a runtime spawn built by <see cref="BroadcastHostRuntimeSpawn"/> (HR-13: a summon's is
+        /// sent later, from its init).</summary>
+        internal static void SendHostRuntimeSpawn(object spawnedUnit, NetRuntimeSpawn msg, bool mine = false)
+        {
+            Vector3 position = msg.Position;
             RuntimeSpawnBroadcast++;
             Plugin.Log.Info($"[RuntimeSpawn] host broadcasting {msg.ToCompact()}");
             if (mine) SapperMineSync.NoteHostLaid(position);
@@ -287,7 +302,7 @@ namespace SULFURTogether.Networking.Gameplay
                 Plugin.Log.Info($"[RuntimeSpawn] client mirroring {msg.ToCompact()}");
                 if (string.Equals(msg.Source, SapperMineSync.Source, StringComparison.Ordinal))
                     SapperMineSync.NoteMirrorLoading(msg.Position); // SM-1
-                MirrorSpawnAsync(unitSO, msg.Position, msg.RotationY, msg.HostSpawnIndex, msg.Source);
+                MirrorSpawnAsync(unitSO, msg.Position, msg.Rotation, msg.HostSpawnIndex, msg.Source, msg);
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] HandleHostRuntimeSpawn failed: {ex.GetType().Name}: {ex.Message}"); }
         }
@@ -302,19 +317,18 @@ namespace SULFURTogether.Networking.Gameplay
                 EnsureResolved();
                 object? unitSO = ResolveUnitSO(unitIdValue);
                 if (unitSO == null) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn($"[RuntimeSpawn] boss-add mirror cannot resolve unitId={unitIdValue}"); return; }
-                MirrorSpawnAsync(unitSO, position, 0f, hostSpawnIndex, "");
+                MirrorSpawnAsync(unitSO, position, Quaternion.identity, hostSpawnIndex, "");
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] MirrorBossAdd failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
-        private static async void MirrorSpawnAsync(object unitSO, Vector3 position, float rotY, int hostSpawnIndex, string source = "")
+        private static async void MirrorSpawnAsync(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source = "", NetRuntimeSpawn? msg = null)
         {
             try
             {
                 if (_spawnUnitAsync == null) { RuntimeSpawnMirrorFailed++; return; }
                 object? mono = ResolveGameManager();
                 if (mono == null) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn("[RuntimeSpawn] client mirror: no GameManager"); return; }
-                var rot = Quaternion.Euler(0f, rotY, 0f);
                 var taskObj = _spawnUnitAsync.Invoke(unitSO, new object[] { mono, position, rot });
                 object? unit = null;
                 if (taskObj is Task task)
@@ -354,6 +368,8 @@ namespace SULFURTogether.Networking.Gameplay
                     CompanionSyncManager.ApplyClientCompanionPresentation(unit);   // CMP-1
                 else if (string.Equals(source, CompanionSyncManager.FoulFateAllySource, StringComparison.Ordinal))
                     CompanionSyncManager.ApplyClientFoulAllyPresentation(unit);    // FFA-1
+                else if (string.Equals(source, SummonSyncManager.Source, StringComparison.Ordinal))
+                    SummonSyncManager.ApplyClientSummonPresentation(unit, msg);   // HR-13
                 // Corpse cleanup: Endless WAVE enemies (source "Endless" = SetEnemy) sink their corpses on the host via
                 // OnEnemyDied; the client's slave manager never wires that, so track the puppet and sink it on death.
                 else if (string.Equals(source, "Endless", StringComparison.Ordinal))

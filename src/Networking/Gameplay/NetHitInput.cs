@@ -53,7 +53,8 @@ namespace SULFURTogether.Networking.Gameplay
     }
 
     /// <summary>The boolean fields of the game's <c>AttackStates</c>. <c>isPeriodicModifier</c> is deliberately absent:
-    /// a client never forwards a damage-over-time tick (the host runs the status itself).</summary>
+    /// the host runs a status itself. The only ticks a client forwards are those on a boss copy it runs locally
+    /// (Emperor worm tail, spider: HR-11), which the host settles as plain damage.</summary>
     [Flags]
     internal enum NetHitStateFlags : ushort
     {

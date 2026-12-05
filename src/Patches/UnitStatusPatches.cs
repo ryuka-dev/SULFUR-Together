@@ -76,6 +76,14 @@ namespace SULFURTogether.Patches
                 int count = modifiersOnHit.Length;
                 if (count <= 0) return true;
 
+                // HR-13: a client's mirror of a host summon (a Teslacold's arc, a snake's spit) applies its statuses to
+                // this end's player only. Whatever else it touches is the host's, where the host's summon applies them.
+                if (SummonSyncManager.IsClientMirror(attacker))
+                {
+                    var gm = PerfectRandom.Sulfur.Core.GameManager.Instance;
+                    return gm != null && ReferenceEquals(__instance, gm.PlayerUnit);
+                }
+
                 var entries = new List<(ushort Attribute, float Value, float ProcChance)>(count);
                 for (int i = 0; i < count; i++)
                 {

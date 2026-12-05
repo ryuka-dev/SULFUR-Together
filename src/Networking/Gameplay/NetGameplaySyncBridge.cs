@@ -437,6 +437,10 @@ namespace SULFURTogether.Networking.Gameplay
         public static void SendCompanionSpawnRequest(SULFURTogether.Networking.Gameplay.NetCompanionSpawnRequest msg)
             => _service?.SendCompanionSpawnRequest(msg);
 
+        // HR-13: Client → host, the local player's Cryo Snakes or Teslacold for the host to spawn.
+        public static void SendSummonSpawnRequest(SULFURTogether.Networking.Gameplay.NetSummonSpawnRequest msg)
+            => _service?.SendSummonSpawnRequest(msg);
+
         // EM-6b-2: Host → all, the pre-roll card RNG + selection state so the client reproduces identical 3D cards.
         public static void BroadcastHostEndlessCardRoll(SULFURTogether.Networking.Gameplay.NetEndlessCardRoll msg)
             => _service?.BroadcastHostEndlessCardRoll(msg);

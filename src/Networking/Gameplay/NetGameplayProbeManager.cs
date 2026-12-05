@@ -2130,7 +2130,8 @@ namespace SULFURTogether.Networking.Gameplay
                 MarkClientTerminalDead(evt.SpawnIndex, "host removal");
                 _runtimeSpawnBindingsByHostIdx.Remove(evt.SpawnIndex);
                 ReleaseClientEnemyPuppetOnHostDeath(snapshot, evt.SpawnIndex, "HostRemoval");
-                DestroyQuietly(runtimeObject);
+                // HR-13: a player's summon is removed by its own death on the host; the mirror plays that death.
+                if (!SummonSyncManager.TryPlayMirrorDeath(runtimeObject)) DestroyQuietly(runtimeObject);
                 _clientRemovalsApplied++;
                 detail = $"removed local copy idx={snapshot.SpawnIndex} hostIdx={evt.SpawnIndex} unit={snapshot.EntityId.UnitIdentifier}";
                 return true;

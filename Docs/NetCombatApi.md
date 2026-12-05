@@ -65,6 +65,9 @@ component, and each becomes its own request. A hit the client swallows without s
 host, a not-yet-bound unit) raises nothing. If the connection to the host is gone at that moment the request goes
 nowhere, and the hit resolves `Lost`.
 
+A client's summons (Cryo Snakes and Teslacold, which a weapon enchantment spawns where a shot lands) are spawned on the
+host, beside the client's stand-in, and fight there; their hits are the host's damage and are not reported here.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `RequestSeq` | int | Increasing for the life of the process; the matching `LocalHitResolved` carries it. |
@@ -172,7 +175,8 @@ remote peer's hit (use `IsResolvingRemoteHit`), on a client and offline.
 - Per peer, requests and results travel reliable-ordered on their own channel; `RequestSeq` increases for the life of
   the game process. Other host messages (the enemy's death, its health) travel on another channel, so a `Killed`
   result can arrive while the enemy is still alive locally, or after its local death.
-- Not reported: damage-over-time ticks (the host runs the status; a client never forwards a tick), damage the game
+- Not reported: damage-over-time ticks on an ordinary enemy or a boss the host's status channel reaches (the host
+  runs the status), damage the game
   deals to *other* units inside a client's hit (Voodoo spread to linked enemies, thorns), hits on other players
   (friendly fire has its own path), and the client's own hits on objects it owns locally.
 - What the game does for the attacker at the end of a hit happens on the client, from the host's result, whether or

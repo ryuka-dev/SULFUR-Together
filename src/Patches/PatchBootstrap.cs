@@ -45,6 +45,7 @@ namespace SULFURTogether.Patches
             UnitStatusPatches.Apply(harmony);
             RemoteHitPatches.Apply(harmony);            // HR-1 — settle client hits through the real ReceiveDamage
             RemoteHitReactionPatches.Apply(harmony);    // HR-5 — enemy reactions to a player's hit see a client's hit too
+            SummonOwnerPatches.Apply(harmony);          // HR-13 — a player's Cryo Snakes and Teslacold are the host's
             StandInCoverPatches.Apply(harmony);         // HR-7 — enemies take cover from a remote player too
             EnemyRevealPatches.Apply(harmony);          // HR-8 — a Snipa discovered on the host is revealed on clients
             DesertPosePatches.Apply(harmony);           // HR-9 — a Digga's burrow and a Sticka's spin are shown on clients

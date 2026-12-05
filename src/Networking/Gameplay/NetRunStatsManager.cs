@@ -197,6 +197,8 @@ namespace SULFURTogether.Networking.Gameplay
             if (RemoteHitResolver.IsResolving) return false;
             if (sd.isPlayer) { peerId = hostPeerId; return true; }
             var unit = sd.sourceUnit;
+            // HR-13: a player's summon (alive or already destroyed, so before the Unity null check) counts for that player.
+            if (SummonSyncManager.TryGetOwnerPeer(unit, out string? summoner)) { peerId = summoner ?? hostPeerId; return true; }
             if (unit == null) return false;
             try
             {

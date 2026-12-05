@@ -59,6 +59,9 @@ namespace SULFURTogether.Networking
         //     WID-8 (same unreleased version) added WorldPickupHeld (109).
         // 49: RS-7 — BreakableBreak's codec is 2: whether the breaking player caused the break, which the run stats
         //     count. An end on 48 cannot read the other's breaks.
+        //     HR-13 (same unreleased version) added SummonSpawnRequest (110): a client's Cryo Snakes and Teslacold are
+        //     spawned on the host (a client on 48 would spawn them locally, where they hit nothing the host can see),
+        //     and RuntimeSpawn's codec 2: the unit's whole rotation and a summon's init values.
         public const int    ProtocolVersion  = 49;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
