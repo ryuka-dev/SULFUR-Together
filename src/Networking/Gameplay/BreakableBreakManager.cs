@@ -46,6 +46,15 @@ namespace SULFURTogether.Networking.Gameplay
         private struct UnmatchedBreak { public Vector3 Position; public float At; }
         private static readonly List<UnmatchedBreak> _unmatched = new List<UnmatchedBreak>();
 
+        // RJ-2: spawn-position keys of every destructible broken in this level instance on any end (this end's own
+        // breaks and the ones mirrored here). The host sends them to a client that arrives in the level later.
+        internal const int MaxBrokenRecorded = 4096;
+        private static readonly List<Vector3> _brokenHere = new List<Vector3>();
+
+        // RJ-2: keys from the host's catch-up that matched no destructible here yet: one whose Start has not run (its
+        // room not switched on yet) takes its key out of here when it registers.
+        private static readonly List<Vector3> _pendingCatchUp = new List<Vector3>();
+
         public static bool IsApplyingMirror => _applyingMirror;
 
         // ----------------------------------------------------------------- registry (Breakable.Start postfix)
@@ -56,7 +65,16 @@ namespace SULFURTogether.Networking.Gameplay
             try
             {
                 if (IsExternal(b)) return;                                  // a mod's own; not ours to match
-                _registry[b] = b.transform.position;
+                Vector3 spawn = b.transform.position;
+                _registry[b] = spawn;
+                // RJ-2: broken on the host before this end had it. A sapper mine mirror still arriving there is a new
+                // destructible on that spot, not the one that was broken.
+                if (_pendingCatchUp.Count > 0 && !SapperMineSync.IsMirrorLoadingNear(spawn) && TakeNear(_pendingCatchUp, spawn))
+                {
+                    RemoveQuietly(b);
+                    if (Plugin.Cfg.LogBreakableSync.Value)
+                        NetLogger.Info($"[BreakableBreak] catch-up removed name={b.name} at {spawn} when it started ({_pendingCatchUp.Count} still waiting)");
+                }
             }
             catch { }
         }
@@ -107,6 +125,7 @@ namespace SULFURTogether.Networking.Gameplay
                 if (!_broadcasted.Add(b)) return;                          // already broadcast this breakable
 
                 Vector3 key = ResolveSpawnPos(b);
+                NoteBroken(key); // RJ-2
 
                 bool byPlayer = false;
                 try { byPlayer = b.damagedByPlayer; } catch { }
@@ -136,6 +155,7 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 if (!Plugin.Cfg.EnableBreakableSync.Value) return;
                 if (m == null) return;
+                NoteBroken(m.Position); // RJ-2: broken in this level whether or not this end has it
 
                 Breakable target = FindMatch(m.Position);
                 if (target == null)
@@ -158,6 +178,104 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 NetLogger.Warn($"[BreakableBreak] mirror failed: {ex.Message}");
             }
+        }
+
+        // ----------------------------------------------------------------- catch-up (RJ-2)
+
+        // Two reports of one destructible carry the same key, give or take float drift. Not MatchEpsilon: the parts of one
+        // object (a table's Left, Mid and Right) are separate destructibles a few centimetres apart.
+        private const float SameKeyEpsilon = 0.05f;
+
+        private static void NoteBroken(Vector3 key)
+        {
+            if (_brokenHere.Count >= MaxBrokenRecorded || HasSameKey(_brokenHere, key)) return;
+            _brokenHere.Add(key);
+        }
+
+        /// <summary>Host: the spawn-position keys of the destructibles broken in this level instance so far.</summary>
+        public static List<Vector3> BuildCatchUp() => new List<Vector3>(_brokenHere);
+
+        /// <summary>
+        /// Client: the destructibles the host's level had lost before this end arrived. Each is taken out of this world
+        /// the way it would be gone after its break, without playing the break: no sound, no explosion, no loot, no
+        /// break events (the host's world already had those; a barrel blowing up under a player who just arrived is not
+        /// the same event). A key with no destructible here yet waits for one to register there.
+        /// </summary>
+        public static void ApplyCatchUp(NetBreakableCatchUp m)
+        {
+            try
+            {
+                if (!Plugin.Cfg.EnableBreakableSync.Value || m == null) return;
+                int removed = 0, waiting = 0;
+                foreach (var key in m.Positions)
+                {
+                    NoteBroken(key);
+                    Breakable target = FindMatch(key);
+                    if (target != null) { RemoveQuietly(target); removed++; continue; }
+                    if (_pendingCatchUp.Count < MaxBrokenRecorded && !HasSameKey(_pendingCatchUp, key)) { _pendingCatchUp.Add(key); waiting++; }
+                }
+                NetLogger.Info($"[BreakableBreak] catch-up: {m.Positions.Count} broken on the host, removed {removed} here, {waiting} not started here yet");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[BreakableBreak] catch-up failed: {ex.Message}"); }
+        }
+
+        /// <summary>What a break leaves behind, without the break: the object is gone (its child destructibles with it),
+        /// and a wall that only breaks from explosions hands its room connectors to its parent first, as its Die does. A
+        /// destructible that stays in place when broken has no quiet form, so it breaks the ordinary way.</summary>
+        private static void RemoveQuietly(Breakable b)
+        {
+            _registry.Remove(b);
+            _broadcasted.Add(b);
+            if (DontDestroyOnBreak(b))
+            {
+                _applyingMirror = true;
+                try { b.Break(); }
+                finally { _applyingMirror = false; }
+                return;
+            }
+            if (b.unitSO != null && b.unitSO.id == PerfectRandom.Sulfur.Core.UnitIds.OnlyBreaksFromExplosion)
+            {
+                foreach (var c in b.gameObject.GetComponentsInChildren<PerfectRandom.Sulfur.Core.LevelGeneration.Connector>())
+                    c.transform.SetParent(b.gameObject.transform.parent, worldPositionStays: true);
+            }
+            UnityEngine.Object.Destroy(b.gameObject);
+        }
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<Breakable, bool>? _dontDestroyOnBreak = TryFieldRef("dontDestroyOnBreak");
+
+        private static HarmonyLib.AccessTools.FieldRef<Breakable, bool>? TryFieldRef(string name)
+        {
+            try { return HarmonyLib.AccessTools.FieldRefAccess<Breakable, bool>(name); }
+            catch (Exception ex) { NetLogger.Warn($"[BreakableBreak] Breakable.{name} not found: {ex.Message}"); return null; }
+        }
+
+        // Unknown (field renamed): the ordinary break, which is right for either kind.
+        private static bool DontDestroyOnBreak(Breakable b) => _dontDestroyOnBreak == null || _dontDestroyOnBreak(b);
+
+        private static bool HasSameKey(List<Vector3> list, Vector3 key)
+        {
+            float maxSqr = SameKeyEpsilon * SameKeyEpsilon;
+            for (int i = 0; i < list.Count; i++)
+                if ((list[i] - key).sqrMagnitude <= maxSqr) return true;
+            return false;
+        }
+
+        /// <summary>Take the nearest key within <see cref="MatchEpsilon"/> out of the list (the parts of one object start
+        /// within that distance of each other's keys).</summary>
+        private static bool TakeNear(List<Vector3> list, Vector3 key)
+        {
+            int best = -1;
+            float bestSqr = MatchEpsilon * MatchEpsilon;
+            for (int i = 0; i < list.Count; i++)
+            {
+                float sqr = (list[i] - key).sqrMagnitude;
+                if (sqr > bestSqr) continue;
+                bestSqr = sqr;
+                best = i;
+            }
+            if (best < 0) return false;
+            list.RemoveAt(best);
+            return true;
         }
 
         // ----------------------------------------------------------------- unmatched remote breaks (SM-1)
@@ -231,6 +349,8 @@ namespace SULFURTogether.Networking.Gameplay
             _registry.Clear();
             _broadcasted.Clear();
             _unmatched.Clear();
+            _brokenHere.Clear();     // RJ-2
+            _pendingCatchUp.Clear();
         }
     }
 }

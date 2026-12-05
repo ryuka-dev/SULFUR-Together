@@ -280,7 +280,7 @@ namespace SULFURTogether.Networking.Gameplay
             RuntimeSpawnBroadcast++;
             Plugin.Log.Info($"[RuntimeSpawn] host broadcasting {msg.ToCompact()}");
             if (mine) SapperMineSync.NoteHostLaid(position);
-            else NetGameplayProbeManager.NoteHostRuntimeSpawnBroadcast(spawnedUnit); // RM-1: its removal is reported in any state
+            else NetGameplayProbeManager.NoteHostRuntimeSpawnBroadcast(spawnedUnit, msg); // RM-1, RJ-3
             NetGameplaySyncBridge.BroadcastHostRuntimeSpawn(msg);
         }
 
@@ -295,6 +295,10 @@ namespace SULFURTogether.Networking.Gameplay
                 if (NetBossEncounterManager.TryGetRunContext(out string chap, out int lvl, out _, out _)
                     && (!string.Equals(chap, msg.ChapterName, StringComparison.Ordinal) || lvl != msg.LevelIndex))
                 { if (LogOn) Plugin.Log.Info($"[RuntimeSpawn] client drop (run mismatch) {msg.ToCompact()} local={chap}:{lvl}"); return; }
+
+                // RJ-3: a spawn sent again to a client that has just arrived, for a unit already matched to a copy here.
+                if (msg.HostSpawnIndex > 0 && NetGameplayProbeManager.IsHostIndexBoundToLiveCopy(msg.HostSpawnIndex))
+                { Plugin.Log.Info($"[RuntimeSpawn] client skip {msg.ToCompact()}: a live copy is bound to it already"); return; }
 
                 EnsureResolved();
                 object? unitSO = ResolveUnitSO(msg.UnitIdValue);

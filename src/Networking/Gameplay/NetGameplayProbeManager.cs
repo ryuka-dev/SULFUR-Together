@@ -903,6 +903,7 @@ namespace SULFURTogether.Networking.Gameplay
             PruneExpiredHostEnemyCombatActions();                        e = TickStep(9,  e);
             PruneExpiredHostEnemyAiIntents();                            e = TickStep(10, e);
             PruneExpiredAuthorizedIntentWindows(Time.realtimeSinceStartup); e = TickStep(11, e);
+            TickDeadBeforeJoin(); // RJ-1 (client; own throttle)
             ExpireOldPendingHealthStates();                              e = TickStep(12, e);
             ExpireStalePendingHostBinds();   // Phase 5.7-RB              e = TickStep(13, e);
             MaybeLogSummary();                                           TickStep(14, e);
@@ -1110,6 +1111,9 @@ namespace SULFURTogether.Networking.Gameplay
             _enemyHealthTrailingBySpawnIdx.Clear(); // keyed by spawn index, which the next level reuses
             // Phase 5.3-D two-phase death + hit flash.
             _clientTerminalDeadHostIdx.Clear();
+            _hostDeadUnits.Clear();        // RJ-1
+            _hostDeadUnitsSettled.Clear();
+            _hostLiveSpawnByIdx.Clear();
             _clientPendingDeadHostIdx.Clear();
             _pendingDeadMarked = 0;
             _pendingDeadHostDeathApplied = 0;
@@ -1971,11 +1975,47 @@ namespace SULFURTogether.Networking.Gameplay
         // whatever the host's game state was when it spawned, so its removal is reported in every state too.
         private static readonly HashSet<int> _hostBroadcastRuntimeUnits = new HashSet<int>();
 
+        // RJ-3 (HOST): the same units with the spawn that was broadcast for each, so a client that arrives in the level
+        // later is sent the ones still alive. Held by reference: a destroyed unit's instance id reads 0.
+        private static readonly List<KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>> _hostRuntimeSpawns
+            = new List<KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>>();
+
         /// <summary>RM-1 (HOST): this unit's runtime spawn was just broadcast to the clients.</summary>
-        public static void NoteHostRuntimeSpawnBroadcast(object? unit)
+        public static void NoteHostRuntimeSpawnBroadcast(object? unit, NetRuntimeSpawn msg)
         {
             if (unit is UnityEngine.Object uo && !ReferenceEquals(uo, null)) _hostBroadcastRuntimeUnits.Add(uo.GetInstanceID());
+            if (unit is PerfectRandom.Sulfur.Core.Units.Unit u && u != null && msg != null)
+                _hostRuntimeSpawns.Add(new KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>(u, msg));
         }
+
+        /// <summary>RJ-3 (HOST): the runtime spawns of this level whose unit is still alive, each where the unit stands
+        /// now, for a client that has just arrived (it was not there to receive them).</summary>
+        public static List<NetRuntimeSpawn> BuildRuntimeSpawnCatchUp()
+        {
+            var list = new List<NetRuntimeSpawn>();
+            _hostRuntimeSpawns.RemoveAll(e => e.Key == null || !e.Key.IsAlive);
+            foreach (var e in _hostRuntimeSpawns)
+            {
+                var m = e.Value;
+                var t = e.Key.transform;
+                list.Add(new NetRuntimeSpawn
+                {
+                    UnitIdValue = m.UnitIdValue, Position = t.position, RotationY = t.rotation.eulerAngles.y, Rotation = t.rotation,
+                    HostSpawnIndex = m.HostSpawnIndex, ChapterName = m.ChapterName, LevelIndex = m.LevelIndex,
+                    HasSeed = m.HasSeed, Seed = m.Seed, Source = m.Source,
+                    HasSummonInit = m.HasSummonInit, SummonDamage = m.SummonDamage, SummonScale = m.SummonScale, SummonRpm = m.SummonRpm,
+                });
+            }
+            return list;
+        }
+
+        /// <summary>RJ-3 (CLIENT): a live unit here is already bound to this host index (a runtime spawn sent again on
+        /// arrival, for a unit the level reconcile has matched to a copy).</summary>
+        public static bool IsHostIndexBoundToLiveCopy(int hostSpawnIndex)
+            => hostSpawnIndex > 0
+               && ClientHostToLocalKeyByHostSpawnIndex.TryGetValue(hostSpawnIndex, out var key)
+               && EntitiesByLocalId.TryGetValue(key, out var snap) && snap != null && !snap.IsDead
+               && snap.TryGetRuntimeObject(out var obj) && obj is UnityEngine.Object uo && uo != null;
 
         /// <summary>RM-1: a level load has begun (the game entered its Loading state). It ends any "leaving to main
         /// menu", and the units broadcast so far belong to the level that is about to be torn down: forget them first,
@@ -1984,6 +2024,7 @@ namespace SULFURTogether.Networking.Gameplay
         {
             _leavingToMainMenu = false;
             _hostBroadcastRuntimeUnits.Clear();
+            _hostRuntimeSpawns.Clear();
         }
 
         private static bool _aliveListCheckPending;
@@ -7963,6 +8004,7 @@ namespace SULFURTogether.Networking.Gameplay
             string localKey = GetSnapshotTargetKey(snap);
             if (string.IsNullOrWhiteSpace(localKey)) return;
             if (ClientLocalKeyToHostSpawnIndex.ContainsKey(localKey)) return; // already bound to a host idx
+            if (IsSpawnOfHostDeadUnit(snap)) return; // RJ-1: the copy of a unit the host killed; TickDeadBeforeJoin removes it
 
             int bestHostIdx = -1;
             float bestDist = float.MaxValue;
@@ -8634,6 +8676,210 @@ namespace SULFURTogether.Networking.Gameplay
             NetLogger.Info($"[LevelGenDiff] firstDivergence category={firstCat} idx={firstIdx} reason={firstReason}");
         }
 
+        // ── RJ-1: enemies the host killed before this client arrived ──────────────────────────────────────────────────
+        // A client that joins or reconnects in the middle of a level generates that level itself, so every enemy the
+        // host has already killed there is alive again on this end only. The roster lists live units only, so such a
+        // copy stayed unbound and quarantined, or the retro-bind ledger bound it to the dead host index; either way the
+        // host never settled a hit on it. The host's level manifest lists dead units too, with the position each one
+        // spawned at, and this end spawned its own copy at the same place (same seed). Each dead record waits here until
+        // that copy is found and removed, or the level ends. A death that is still on its way to this end is the normal
+        // death path's, so a record is acted on only once it has been dead for DeadCatchUpGraceSeconds.
+        private struct HostDeadUnit
+        {
+            public string  UnitIdentifier;
+            public Vector3 SpawnPosition;
+            public float   NotedAt;
+        }
+        private static readonly Dictionary<int, HostDeadUnit> _hostDeadUnits = new Dictionary<int, HostDeadUnit>();
+        // Records settled (copy removed or already dead here) or given up on (no copy within DeadCatchUpGiveUpSeconds):
+        // the manifest keeps listing them every pass.
+        private static readonly HashSet<int> _hostDeadUnitsSettled = new HashSet<int>();
+        // Spawn positions of the units the last manifest listed alive: tells a copy that a live host unit was bound to
+        // by mistake (it spawned where a dead one did) from that unit's own copy.
+        private static readonly Dictionary<int, Vector3> _hostLiveSpawnByIdx = new Dictionary<int, Vector3>();
+        private const float DeadCatchUpSpawnTolerance = 1.5f;
+        private const float DeadCatchUpGraceSeconds   = 3f;
+        private const float DeadCatchUpTickInterval   = 0.5f;
+        private const float DeadCatchUpGiveUpSeconds  = 120f; // a level's own units spawn while it loads
+        private static float _deadCatchUpNextAt;
+
+        /// <summary>The units whose death the host sends (combat enemies, civilians, ghosts): not traders or the NPCs a
+        /// player talks to, which the death mirror leaves alone too.</summary>
+        private static bool IsDeathSyncedManifestUnit(NetLevelManifestUnit hu)
+            => hu.IsCombatEnemy
+               || (string.Equals(hu.Category, "Npc", StringComparison.OrdinalIgnoreCase)
+                   && hu.SyncCategory != SyncCatTrader && hu.SyncCategory != SyncCatInteractNpc);
+
+        /// <summary>RJ-1 (CLIENT): take note of the units the host's manifest lists dead, and of where the live ones
+        /// spawned.</summary>
+        private static void NoteHostDeadUnits(NetLevelManifest host)
+        {
+            _hostLiveSpawnByIdx.Clear();
+            int added = 0;
+            float now = Time.realtimeSinceStartup;
+            foreach (var hu in host.Units)
+            {
+                if (!IsDeathSyncedManifestUnit(hu) || hu.SpawnIndex <= 0 || !hu.HasInitialPosition) continue;
+                if (!hu.IsDead) { _hostLiveSpawnByIdx[hu.SpawnIndex] = hu.InitialPosition; continue; }
+                if (string.IsNullOrWhiteSpace(hu.UnitIdentifier) || _hostDeadUnits.ContainsKey(hu.SpawnIndex)
+                    || _hostDeadUnitsSettled.Contains(hu.SpawnIndex)) continue;
+                _hostDeadUnits[hu.SpawnIndex] = new HostDeadUnit
+                {
+                    UnitIdentifier = hu.UnitIdentifier,
+                    SpawnPosition  = hu.InitialPosition,
+                    NotedAt        = now,
+                };
+                _pendingHostBindLedger.Remove(hu.SpawnIndex); // a dead unit must not be retro-bound to a new local spawn
+                added++;
+            }
+            if (added > 0 && Plugin.Cfg.LogLevelManifestDiff.Value)
+                NetLogger.Info($"[DeadBeforeJoin] host manifest lists {added} more dead unit(s); watching {_hostDeadUnits.Count}");
+        }
+
+        /// <summary>RJ-1 (CLIENT): a new local spawn stands where a unit the host lists dead spawned: it is that unit's
+        /// copy, so the retro-bind ledger must not give it a live host unit's index.</summary>
+        private static bool IsSpawnOfHostDeadUnit(NetGameplayEntitySnapshot snap)
+        {
+            if (_hostDeadUnits.Count == 0 || !snap.HasInitialPosition) return false;
+            string unitId = snap.EntityId.UnitIdentifier ?? "";
+            foreach (var kv in _hostDeadUnits)
+                if (string.Equals(kv.Value.UnitIdentifier, unitId, StringComparison.Ordinal)
+                    && Vector3.Distance(kv.Value.SpawnPosition, snap.InitialPosition) <= DeadCatchUpSpawnTolerance)
+                    return true;
+            return false;
+        }
+
+        /// <summary>RJ-1 (CLIENT, per frame, throttled): remove the local copy of each unit the host lists dead.</summary>
+        private static void TickDeadBeforeJoin()
+        {
+            if (_hostDeadUnits.Count == 0 || NetConfig.GetMode() != NetMode.Client) return;
+            float now = Time.realtimeSinceStartup;
+            if (now < _deadCatchUpNextAt) return;
+            _deadCatchUpNextAt = now + DeadCatchUpTickInterval;
+            try
+            {
+                var gm = PerfectRandom.Sulfur.Core.GameManager.Instance;
+                if (gm == null) return;
+                var gs = gm.gameState;
+                // The level's last step lists every NPC as alive again; remove nothing before that.
+                if (gs == PerfectRandom.Sulfur.Core.GameState.Loading || gs == PerfectRandom.Sulfur.Core.GameState.Uninitialized) return;
+
+                List<int>? done = null;
+                foreach (var kv in _hostDeadUnits)
+                {
+                    int hostIdx = kv.Key;
+                    HostDeadUnit dead = kv.Value;
+                    if (now - dead.NotedAt < DeadCatchUpGraceSeconds) continue;
+                    if (_clientPendingDeadHostIdx.ContainsKey(hostIdx)) continue; // its death is being played here
+                    MarkClientTerminalDead(hostIdx, "host manifest: dead");
+
+                    var copy = FindCopyOfHostDeadUnit(hostIdx, dead, out bool alreadyGone);
+                    if (alreadyGone) { (done ??= new List<int>()).Add(hostIdx); continue; }
+                    if (copy == null)
+                    {
+                        // Not spawned here yet; a unit the host spawned at runtime may never have a copy here at all.
+                        if (now - dead.NotedAt > DeadCatchUpGiveUpSeconds) (done ??= new List<int>()).Add(hostIdx);
+                        continue;
+                    }
+                    ResolveCopyOfHostDeadUnit(copy, hostIdx, dead);
+                    (done ??= new List<int>()).Add(hostIdx);
+                }
+                if (done != null) foreach (int k in done) { _hostDeadUnits.Remove(k); _hostDeadUnitsSettled.Add(k); }
+            }
+            catch (Exception ex) { NetLogger.Warn($"[DeadBeforeJoin] tick failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        /// <summary>The live local copy of a dead host unit: the unit bound to its index, else the one of its type that
+        /// spawned where it did. A copy bound to another host unit is only taken when that unit spawned elsewhere (it was
+        /// bound by where the live unit is now, not where it spawned). <paramref name="alreadyGone"/>: the nearest such
+        /// unit here is dead already.</summary>
+        private static NetGameplayEntitySnapshot? FindCopyOfHostDeadUnit(int hostIdx, HostDeadUnit dead, out bool alreadyGone)
+        {
+            alreadyGone = false;
+            if (ClientHostToLocalKeyByHostSpawnIndex.TryGetValue(hostIdx, out var boundKey)
+                && EntitiesByLocalId.TryGetValue(boundKey, out var bound) && bound != null && !bound.IsDead
+                && string.Equals(bound.EntityId.UnitIdentifier, dead.UnitIdentifier, StringComparison.Ordinal))
+                return bound;
+
+            NetGameplayEntitySnapshot? best = null;
+            float bestDist = DeadCatchUpSpawnTolerance;
+            foreach (var snap in EntitiesByLocalId.Values)
+            {
+                if (snap == null || !snap.HasInitialPosition) continue;
+                if (!string.Equals(snap.EntityId.UnitIdentifier, dead.UnitIdentifier, StringComparison.Ordinal)) continue;
+                float dist = Vector3.Distance(snap.InitialPosition, dead.SpawnPosition);
+                if (dist > bestDist) continue;
+                if (!snap.IsDead)
+                {
+                    string key = GetSnapshotTargetKey(snap);
+                    if (ClientLocalKeyToHostSpawnIndex.TryGetValue(key, out int other) && other != hostIdx
+                        && (!_hostLiveSpawnByIdx.TryGetValue(other, out var otherSpawn)
+                            || Vector3.Distance(otherSpawn, snap.InitialPosition) <= DeadCatchUpSpawnTolerance * 2f))
+                        continue; // that host unit's own copy
+                }
+                bestDist = dist;
+                best = snap;
+            }
+            if (best != null && best.IsDead) { alreadyGone = true; return null; }
+            return best;
+        }
+
+        /// <summary>Remove the copy of a dead host unit. When a live host unit was bound to it instead, that unit gets
+        /// its own copy (the one that spawned where it did); a live unit with no copy of its own here (one the host spawned
+        /// while this end was away, say) keeps this one, since removing it would leave that unit unseen on this end.</summary>
+        private static void ResolveCopyOfHostDeadUnit(NetGameplayEntitySnapshot copy, int hostIdx, HostDeadUnit dead)
+        {
+            string key = GetSnapshotTargetKey(copy);
+            int boundTo = ClientLocalKeyToHostSpawnIndex.TryGetValue(key, out int b) ? b : 0;
+            NetGameplayEntitySnapshot? own = null;
+            if (boundTo > 0 && boundTo != hostIdx)
+            {
+                own = FindOwnCopyBySpawn(boundTo, dead.UnitIdentifier);
+                if (own == null)
+                {
+                    NetLogger.Info($"[DeadBeforeJoin] kept local copy idx={copy.SpawnIndex} of dead hostIdx={hostIdx} unit={dead.UnitIdentifier}: it stands in for live hostIdx={boundTo}, which has no copy of its own here");
+                    return;
+                }
+            }
+
+            copy.TryGetRuntimeObject(out var runtimeObject);
+            copy.IsDead = true;
+            copy.LastSeenAt = Time.realtimeSinceStartup;
+            ReleaseClientEnemyPuppetOnHostDeath(copy, hostIdx, "DeadBeforeJoin"); // drops its binding, whichever it was
+            ClientQuarantinedEntities.Remove(key);
+            DestroyQuietly(runtimeObject);
+            NetLogger.Info($"[DeadBeforeJoin] removed local copy idx={copy.SpawnIndex} of dead hostIdx={hostIdx} unit={dead.UnitIdentifier}"
+                + (boundTo == hostIdx ? " (it was bound to it)" : ""));
+
+            if (own != null)
+            {
+                string ownKey = GetSnapshotTargetKey(own);
+                SetClientHostBinding(boundTo, ownKey);
+                ClientQuarantinedEntities.Remove(ownKey);
+                TryApplyPendingHealthState(boundTo, ownKey);
+                NetLogger.Info($"[DeadBeforeJoin] live hostIdx={boundTo} was bound to it; bound to its own copy idx={own.SpawnIndex} instead");
+            }
+        }
+
+        /// <summary>The unbound live copy of a live host unit: its type, spawned where it did.</summary>
+        private static NetGameplayEntitySnapshot? FindOwnCopyBySpawn(int hostIdx, string unitId)
+        {
+            if (!_hostLiveSpawnByIdx.TryGetValue(hostIdx, out var spawn)) return null;
+            NetGameplayEntitySnapshot? best = null;
+            float bestDist = DeadCatchUpSpawnTolerance;
+            foreach (var snap in EntitiesByLocalId.Values)
+            {
+                if (snap == null || snap.IsDead || !snap.HasInitialPosition) continue;
+                if (!string.Equals(snap.EntityId.UnitIdentifier, unitId, StringComparison.Ordinal)) continue;
+                if (ClientLocalKeyToHostSpawnIndex.ContainsKey(GetSnapshotTargetKey(snap))) continue;
+                float dist = Vector3.Distance(snap.InitialPosition, spawn);
+                if (dist > bestDist) continue;
+                bestDist = dist;
+                best = snap;
+            }
+            return best;
+        }
+
         /// <summary>
         /// Quarantine client-only combat enemies (not in host manifest) and bind host enemies to
         /// existing local instances. First version never destroys — quarantine is reversible.
@@ -8647,6 +8893,7 @@ namespace SULFURTogether.Networking.Gameplay
             // square of a crowd. Timed unconditionally: it runs a handful of times per level, not per frame.
             var reconcileProf = System.Diagnostics.Stopwatch.StartNew();
             int bound = 0, quarantined = 0, hostOnly = 0;
+            NoteHostDeadUnits(host); // RJ-1
 
             // Build a lookup of local snapshots by unitId for binding.
             var localByUnit = new Dictionary<string, List<NetGameplayEntitySnapshot>>();
@@ -8665,6 +8912,7 @@ namespace SULFURTogether.Networking.Gameplay
             foreach (var hu in host.Units)
             {
                 if (!hu.IsCombatEnemy) continue;
+                if (hu.IsDead) continue; // RJ-1: dead on the host; NoteHostDeadUnits handles its copy
                 if (string.IsNullOrWhiteSpace(hu.UnitIdentifier)) continue;
                 if (IsClientKnownDeadHostIdx(hu.SpawnIndex)) continue; // DB2: don't bind a buried host idx to a live local
 

@@ -518,5 +518,9 @@ namespace SULFURTogether.Networking
         /// <summary>HR-13 client→host: the client's Cryo Snakes or Teslacold, for the host to spawn on its behalf — see
         /// SummonSyncManager.</summary>
         SummonSpawnRequest      = 110,
+
+        /// <summary>RJ-2 host→client: the destructibles broken in the host's level before the client arrived in it — see
+        /// BreakableBreakManager.ApplyCatchUp.</summary>
+        BreakableCatchUp        = 111,
     }
 }

@@ -63,6 +63,7 @@ namespace SULFURTogether.Networking
         //     spawned on the host (a client on 48 would spawn them locally, where they hit nothing the host can see),
         //     and RuntimeSpawn's codec 2: the unit's whole rotation and a summon's init values.
         //     RS-8 (same) appended the client's persistent player key to the HandshakeRequest.
+        //     RJ-2 (same) added BreakableCatchUp (111): the destructibles broken before a client arrived in the level.
         public const int    ProtocolVersion  = 49;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
