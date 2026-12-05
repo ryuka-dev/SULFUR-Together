@@ -85,6 +85,18 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>Level change: what was waiting belongs to the level that is gone.</summary>
         public static void Clear() => _waiting.Clear();
 
+        /// <summary>A gate's state arrived live: an entry still waiting for that gate is older than it, and takes its
+        /// state (a gate is the one kind that goes both ways; the live message is lost here while the gate's room is
+        /// switched off).</summary>
+        public static void NoteLiveGateState(Vector3 position, bool closed)
+        {
+            foreach (var e in _waiting)
+                if (e.Kind == NetWorldStateCatchUp.EntryKind.Gate && (e.Position - position).sqrMagnitude <= LiveMatchEpsilon * LiveMatchEpsilon)
+                    e.Closed = closed;
+        }
+
+        private const float LiveMatchEpsilon = 0.75f;
+
         /// <summary>True when the entry is applied, or there is nothing left to do for it here.</summary>
         private static bool TryApply(NetWorldStateCatchUp.Entry e)
         {

@@ -185,6 +185,8 @@ namespace SULFURTogether.Networking.Gameplay
         // Two reports of one destructible carry the same key, give or take float drift. Not MatchEpsilon: the parts of one
         // object (a table's Left, Mid and Right) are separate destructibles a few centimetres apart.
         private const float SameKeyEpsilon = 0.05f;
+        // A waiting key and the destructible it names, generated from the same seed on both ends.
+        private const float PendingKeyEpsilon = 0.1f;
 
         private static void NoteBroken(Vector3 key)
         {
@@ -261,12 +263,14 @@ namespace SULFURTogether.Networking.Gameplay
             return false;
         }
 
-        /// <summary>Take the nearest key within <see cref="MatchEpsilon"/> out of the list (the parts of one object start
-        /// within that distance of each other's keys).</summary>
+        /// <summary>Take the key of this very destructible out of the list. Not the nearest within
+        /// <see cref="MatchEpsilon"/>: the parts of one object register one by one, and a part registering first would take
+        /// the key of its broken neighbour. Both ends generate the level from the same seed, so a destructible that has not
+        /// started yet sits where the host's started.</summary>
         private static bool TakeNear(List<Vector3> list, Vector3 key)
         {
             int best = -1;
-            float bestSqr = MatchEpsilon * MatchEpsilon;
+            float bestSqr = PendingKeyEpsilon * PendingKeyEpsilon;
             for (int i = 0; i < list.Count; i++)
             {
                 float sqr = (list[i] - key).sqrMagnitude;

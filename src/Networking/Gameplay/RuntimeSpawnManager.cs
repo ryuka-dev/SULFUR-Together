@@ -300,7 +300,7 @@ namespace SULFURTogether.Networking.Gameplay
                 // or whose mirror is still loading (the live spawn reached it while it was loading the level).
                 if (msg.HostSpawnIndex > 0 && NetGameplayProbeManager.IsHostIndexBoundToLiveCopy(msg.HostSpawnIndex))
                 { Plugin.Log.Info($"[RuntimeSpawn] client skip {msg.ToCompact()}: a live copy is bound to it already"); return; }
-                if (msg.HostSpawnIndex > 0 && _mirrorLoading.Contains(msg.HostSpawnIndex))
+                if (msg.HostSpawnIndex > 0 && _mirrorLoading.ContainsKey(msg.HostSpawnIndex))
                 { Plugin.Log.Info($"[RuntimeSpawn] client skip {msg.ToCompact()}: its mirror is loading already"); return; }
                 bool isMine = string.Equals(msg.Source, SapperMineSync.Source, StringComparison.Ordinal);
                 if (isMine && SapperMineSync.HasMirrorAt(msg.Position))
@@ -310,9 +310,10 @@ namespace SULFURTogether.Networking.Gameplay
                 object? unitSO = ResolveUnitSO(msg.UnitIdValue);
                 if (unitSO == null) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn($"[RuntimeSpawn] client cannot resolve UnitSO for unitId={msg.UnitIdValue}"); return; }
                 Plugin.Log.Info($"[RuntimeSpawn] client mirroring {msg.ToCompact()}");
+                object? loadingToken = null;
                 if (isMine) SapperMineSync.NoteMirrorLoading(msg.Position); // SM-1
-                else if (msg.HostSpawnIndex > 0) _mirrorLoading.Add(msg.HostSpawnIndex); // RJ-3
-                MirrorSpawnAsync(unitSO, msg.Position, msg.Rotation, msg.HostSpawnIndex, msg.Source, msg);
+                else if (msg.HostSpawnIndex > 0) _mirrorLoading[msg.HostSpawnIndex] = loadingToken = new object(); // RJ-3
+                MirrorSpawnAsync(unitSO, msg.Position, msg.Rotation, msg.HostSpawnIndex, msg.Source, msg, loadingToken);
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] HandleHostRuntimeSpawn failed: {ex.GetType().Name}: {ex.Message}"); }
         }
@@ -332,16 +333,24 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] MirrorBossAdd failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
-        // RJ-3 (CLIENT): host indexes whose mirror spawn is under way.
-        private static readonly System.Collections.Generic.HashSet<int> _mirrorLoading = new System.Collections.Generic.HashSet<int>();
+        // RJ-3 (CLIENT): host indexes whose mirror spawn is under way, each with the token of the spawn that noted it (a
+        // spawn ends by taking out its own entry only: a level change clears the set, and the next level reuses indexes).
+        private static readonly System.Collections.Generic.Dictionary<int, object> _mirrorLoading = new System.Collections.Generic.Dictionary<int, object>();
 
-        private static async void MirrorSpawnAsync(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source = "", NetRuntimeSpawn? msg = null)
+        /// <summary>Level change: the spawns under way belong to the level that is gone.</summary>
+        public static void ClearLevel() => _mirrorLoading.Clear();
+
+        private static async void MirrorSpawnAsync(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source = "", NetRuntimeSpawn? msg = null, object? loadingToken = null)
         {
             try
             {
                 await MirrorSpawnCore(unitSO, position, rot, hostSpawnIndex, source, msg);
             }
-            finally { _mirrorLoading.Remove(hostSpawnIndex); }
+            finally
+            {
+                if (loadingToken != null && _mirrorLoading.TryGetValue(hostSpawnIndex, out var t) && ReferenceEquals(t, loadingToken))
+                    _mirrorLoading.Remove(hostSpawnIndex);
+            }
         }
 
         private static async Task MirrorSpawnCore(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source, NetRuntimeSpawn? msg)

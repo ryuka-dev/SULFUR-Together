@@ -101,6 +101,7 @@ namespace SULFURTogether.Networking.Gameplay
                 if (!Enabled || m == null) return;
                 if (m.Kind == 1) { ApplyRemoteRoomTrigger(m); return; } // TB-INTRO: a room-event trigger fire, not a gate
                 if (!ResolveMethods()) { if (LogOn) NetLogger.Info("[GateSync] MetalGate methods unresolved"); return; }
+                WorldStateCatchUp.NoteLiveGateState(m.Position, m.Closed); // RJ-4: newer than a caught-up state still waiting
 
                 Component target = FindMatch(m.Position);
                 if (target == null)

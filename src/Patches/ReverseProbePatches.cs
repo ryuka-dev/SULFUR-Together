@@ -414,6 +414,7 @@ namespace SULFURTogether.Patches
                 SULFURTogether.Networking.Gameplay.TriggerDoorSyncManager.Clear();  // RJ-4 drop prev level's fired door triggers
                 SULFURTogether.Networking.Gameplay.CryptChallengeSyncManager.Clear(); // RJ-4 drop prev level's crypt completions
                 SULFURTogether.Networking.Gameplay.WorldStateCatchUp.Clear();       // RJ-4 drop catch-up entries still waiting
+                SULFURTogether.Networking.Gameplay.RuntimeSpawnManager.ClearLevel(); // RJ-3 drop prev level's mirror spawns under way
                 SULFURTogether.Networking.Gameplay.EndlessSyncManager.Reset();      // EM-3 drop prev Endless run's wave-state baseline
                 SULFURTogether.Networking.Gameplay.EndlessCardManager.Reset();      // EM-6b drop prev run's card-manifest event state
                 SeamlessStartLevelPatches.Clear();                                  // NP-3 our black screen must never outlive its level
@@ -728,6 +729,7 @@ namespace SULFURTogether.Patches
                 SULFURTogether.Networking.Gameplay.TriggerDoorSyncManager.Clear();  // RJ-4 drop prev level's fired door triggers
                 SULFURTogether.Networking.Gameplay.CryptChallengeSyncManager.Clear(); // RJ-4 drop prev level's crypt completions
                 SULFURTogether.Networking.Gameplay.WorldStateCatchUp.Clear();       // RJ-4 drop catch-up entries still waiting
+                SULFURTogether.Networking.Gameplay.RuntimeSpawnManager.ClearLevel(); // RJ-3 drop prev level's mirror spawns under way
                 SULFURTogether.Networking.Gameplay.EndlessSyncManager.Reset();      // EM-3 drop prev Endless run's wave-state baseline
                 SULFURTogether.Networking.Gameplay.EndlessCardManager.Reset();      // EM-6b drop prev run's card-manifest event state
                 SeamlessStartLevelPatches.Clear();                                  // NP-3 our black screen must never outlive its level
@@ -1908,7 +1910,8 @@ namespace SULFURTogether.Patches
                 // the damage belongs to (the host's hit or summon, a status tick by its applier), never the
                 // environment's. A Witch phase body forwards every hit to the main witch, whose own ReceiveDamage is
                 // the one counted; counting both counted the host's Witch damage twice.
-                if (damage > 0f && NetConfig.GetMode() == NetMode.Host
+                // A dead NPC returns before Unit.ReceiveDamage, whose postfix would resolve the entry: none is noted for it.
+                if (damage > 0f && NetConfig.GetMode() == NetMode.Host && __instance is PerfectRandom.Sulfur.Core.Units.Unit npcUnit && npcUnit.IsAlive
                     && NetRunStatsManager.TryGetHostSideDamagePeer(source, RunStatsHostPeerId(), out string damagePeer)
                     && !SULFURTogether.Networking.Gameplay.Boss.NetBossEncounterManager.ForwardsDamageToSeparateHealth(__instance)
                     && NetGameplayProbeManager.TryReadBossUnitHealth(__instance, out float npcBeforeHp, out _))

@@ -242,10 +242,18 @@ namespace SULFURTogether.Networking.Gameplay
             if (!IsHost || !RunActive) return false;
             if (!(source is PerfectRandom.Sulfur.Core.Units.DamageSourceData sd)) return false;
             if (RemoteHitResolver.IsResolving) return false;
-            if (sd.isPlayer) { peerId = hostPeerId; return true; }
             var unit = sd.sourceUnit;
             // HR-13: a player's summon (alive or already destroyed, so before the Unity null check) counts for that player.
             if (SummonSyncManager.TryGetOwnerPeer(unit, out string? summoner)) { peerId = summoner ?? hostPeerId; return true; }
+            // A client's stand-in is a player unit too (isPlayer is set on it, and an explosion or a proc copies it), so
+            // whose stand-in it is comes before isPlayer.
+            if (unit != null)
+            {
+                lock (RemotePlayerRegistryManager.GhostUnitsByPeer)
+                    foreach (var kv in RemotePlayerRegistryManager.GhostUnitsByPeer)
+                        if (ReferenceEquals(kv.Value, unit)) { peerId = kv.Key; return true; }
+            }
+            if (sd.isPlayer) { peerId = hostPeerId; return true; }
             if (unit == null) return false;
             try
             {
@@ -253,9 +261,6 @@ namespace SULFURTogether.Networking.Gameplay
                 if (gm != null && ReferenceEquals(unit, gm.PlayerUnit)) { peerId = hostPeerId; return true; }
             }
             catch { }
-            lock (RemotePlayerRegistryManager.GhostUnitsByPeer)
-                foreach (var kv in RemotePlayerRegistryManager.GhostUnitsByPeer)
-                    if (ReferenceEquals(kv.Value, unit)) { peerId = kv.Key; return true; }
             return false;
         }
 

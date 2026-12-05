@@ -31,10 +31,14 @@ namespace SULFURTogether.Networking.Gameplay
         // someone else did must not seal the room again for everyone.
         private static readonly List<Vector3> _fired = new List<Vector3>();
 
-        // The door states just before the local trigger now running fired (BeforeLocalTrigger -> CaptureLocalTrigger).
-        private static object? _preTrigger;
-        private static bool _preWasTriggered;
-        private static readonly List<(GameObject go, bool active)> _preDoors = new List<(GameObject, bool)>();
+        // The door states just before each local trigger now running fired (BeforeLocalTrigger -> CaptureLocalTrigger),
+        // per trigger: one trigger's events can fire another inside it.
+        private sealed class PreTrigger
+        {
+            public bool WasTriggered;
+            public readonly List<(GameObject go, bool active)> Doors = new List<(GameObject, bool)>();
+        }
+        private static readonly Dictionary<object, PreTrigger> _pre = new Dictionary<object, PreTrigger>();
 
         private static bool Enabled
         {
@@ -51,19 +55,20 @@ namespace SULFURTogether.Networking.Gameplay
         /// can tell a real fire and undo one that another end's fire already covers.</summary>
         public static void BeforeLocalTrigger(object trigger)
         {
-            _preTrigger = null;
-            _preDoors.Clear();
             try
             {
+                if (trigger == null) return;
+                _pre.Remove(trigger);
                 if (!Enabled || !NetGameplaySyncBridge.IsSessionActive) return;
                 if (!(trigger is Component c) || c == null) return;
                 var targets = ExtractDoorTargets(trigger);
                 if (targets.Count == 0) return;
-                _preTrigger = trigger;
-                GateSyncManager.TryReadHasBeenTriggered(trigger, out _preWasTriggered);
-                foreach (var t in targets) _preDoors.Add((t.go, t.go.activeSelf));
+                var pre = new PreTrigger();
+                GateSyncManager.TryReadHasBeenTriggered(trigger, out pre.WasTriggered);
+                foreach (var t in targets) pre.Doors.Add((t.go, t.go.activeSelf));
+                _pre[trigger] = pre;
             }
-            catch { _preTrigger = null; _preDoors.Clear(); }
+            catch { }
         }
 
         public static void CaptureLocalTrigger(object trigger)
@@ -78,16 +83,17 @@ namespace SULFURTogether.Networking.Gameplay
                 if (targets.Count == 0) return; // ordinary trigger with no door SetActive — nothing to sync
 
                 // RJ-4: a one-shot trigger that had already fired here did nothing now.
-                bool known = ReferenceEquals(_preTrigger, trigger);
+                bool known = _pre.TryGetValue(trigger, out var pre);
+                if (known) _pre.Remove(trigger);
                 bool onlyOnce = IsOnlyOnce(trigger);
-                if (known && onlyOnce && _preWasTriggered) return;
+                if (known && onlyOnce && pre!.WasTriggered) return;
 
                 // RJ-4: the room was sealed by another end's crossing of this trigger (it may be open again since): this
                 // end's first crossing does not seal it again. Its doors go back to how they were, and nothing is sent.
                 if (known && onlyOnce && IsFiredNear(c.transform.position))
                 {
                     int restored = 0;
-                    foreach (var (go, active) in _preDoors)
+                    foreach (var (go, active) in pre!.Doors)
                         if (go != null && go.activeSelf != active) { go.SetActive(active); restored++; }
                     if (LogOn) NetLogger.Info($"[DoorSync] trigger={c.name} already fired on another end: {restored} door(s) put back, not sent");
                     return;
@@ -118,14 +124,16 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 if (!Enabled || m == null) return;
 
-                object trigger = FindMatchTrigger(m.TriggerPos);
+                // RJ-4: fired on that end whatever this end has of it, so this end's own first crossing later does not seal
+                // the room again. A trigger in a room switched off here is found too: its doors are set all the same.
+                NoteFired(m.TriggerPos);
+                object trigger = FindMatchTrigger(m.TriggerPos, includeInactive: true);
                 if (trigger == null)
                 {
                     if (LogOn) NetLogger.Info($"[DoorSync] mirror peer={m.PeerId} no trigger near {m.TriggerPos}");
                     return;
                 }
 
-                NoteFired(m.TriggerPos);
                 var targets = ExtractDoorTargets(trigger);
                 int applied = 0;
                 foreach (var entry in m.Doors)
@@ -211,8 +219,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void Clear()
         {
             _fired.Clear();
-            _preTrigger = null;
-            _preDoors.Clear();
+            _pre.Clear();
         }
 
         // ----------------------------------------------------------------- helpers
