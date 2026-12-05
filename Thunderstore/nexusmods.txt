@@ -447,6 +447,60 @@ SULFUR Together は他のMODを同期しません。他のMODが追加した内�
 
 [font=Arial Black][color=DarkOrange][size=5][b]Changelog[/b][/size][/color][/font]
 
+[color=RoyalBlue][b]1.13.0 — Joining mid-level, summons, run stats[/b][/color]
+
+If you join or reconnect while the host is already in a level, you now see that level the way the host has it.
+Cryo Snakes and Teslacold work for everyone, and the run stats count what actually happened.
+
+**1.13.0 is still built for SULFUR 1.0.7, but the network protocol changed (48 to 49), so everyone must update to
+1.13.0 together.**
+
+[b]Fixed:[/b]
+[list]
+[*][b]Joining or reconnecting mid-level showed the level as it was at the start.[/b] Enemies the host had already killed[/*]
+[/list]
+  stood there frozen, broken crates and furniture were whole again, and doors, chests and mines didn't match. Now you
+  arrive to the host's level as it is: dead enemies are gone, broken things stay broken, enemies and summons spawned
+  while you were away are there, and so are the Sapper's mines. Doors and gates the host opened are open, looted
+  chests and containers are empty, and a finished crypt challenge stays finished. In Endless, card chests and stations
+  and XP orbs nobody has picked up are there too. Anything in a room you haven't reached yet updates when you get
+  there.
+[list]
+[*][b]Walking through a doorway that had already sealed a room for someone else sealed it again for everyone[/b], even[/*]
+[/list]
+  after the fight there was over. A one-shot door like that now only closes once.
+[list]
+[*][b]A client's Cryo Snakes and Teslacold hit nothing[/b], bosses included, and nobody else could see anyone's summons.[/*]
+[/list]
+  They now fight on the host for whoever summoned them, and every player sees them.
+[list]
+[*][b]The end-of-run stats were off in several ways.[/b] Small status ticks (poison, burning) counted as nothing. A[/*]
+[/list]
+  client's damage taken left out explosions, falls and hazards. A client's poison counted for nobody. Damage on the
+  Witch counted twice. The host's killing blow could go to the player who hit the enemy before. Destructibles counted
+  when nobody broke them. Numbers from a session could carry over to the next one.
+[list]
+[*][b]A player who dropped and rejoined mid-run lost their stats card.[/b] It now picks up where it left off. To recognise[/*]
+[/list]
+  you, the game keeps a random id in a small file next to your saves ([color=#ffff00]SULFURTogether.player-key[/color]). It's only used for
+  this and isn't sent to the other players.
+[list]
+[*][b]A client's poison or burning, applied while they were down or between levels, counted as the host's[/b], so the[/*]
+[/list]
+  host's lifesteal fed on it and thorns hit the host (issue #25).
+[list]
+[*][b]A barrel or hazard going off near a boss on a client's screen was sent to the host as that client's hit[/b], so the[/*]
+[/list]
+  boss could take it twice (issue #25).
+
+[b]Known limits:[/b]
+[list]
+[*]Catching up on doors, gates, crypt challenges and Endless chests and stations hasn't been tested in a live game yet.[/*]
+[/list]
+  Mines, chests, broken things and enemies have.
+[list]
+[*]Only tested with two players on one machine.[/*]
+[/list]
 [color=RoyalBlue][b]1.12.0 — Give ammo and money to a teammate[/b][/color]
 
 You can now hand ammo and money to the rest of your group, and items left on the ground behave properly when
