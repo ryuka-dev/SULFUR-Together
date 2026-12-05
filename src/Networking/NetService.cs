@@ -124,7 +124,7 @@ namespace SULFURTogether.Networking
 
             if (mode == NetMode.Host)
             {
-                _sessions.RegisterLocalHost(Plugin.Cfg.PlayerName.Value, ModInfo.Version, Now());
+                _sessions.RegisterLocalHost(Plugin.Cfg.PlayerName.Value, ModInfo.Version, Now(), LocalPlayerKey.Value);
                 _runStates.SetLocalIdentity("host", Plugin.Cfg.PlayerName.Value);
                 CoopDevAuthority.OnHostStarted(); // DEV-1: mod owns dev mode from room creation
                 _net.Start(Plugin.Cfg.HostPort.Value);
@@ -1912,7 +1912,8 @@ namespace SULFURTogether.Networking
                     return;
                 }
                 msg.PeerId = peerId;
-                if (msg.Count > 0) Gameplay.NetRunStatsManager.RecordShotFired(peerId);
+                // RS-8: a shot from another level is not this run's (the same check as a destructible's).
+                if (msg.Count > 0 && msg.MatchesScene(_runStates.LocalState)) Gameplay.NetRunStatsManager.RecordShotFired(peerId);
 
                 var routed = Session.ItemIdMessageFilter.Apply(msg, _itemIds.Inbound(ItemIdPeerKey(peer)));
                 if (routed != null && routed.MatchesScene(_runStates.LocalState))
@@ -5009,12 +5010,20 @@ namespace SULFURTogether.Networking
                 data.PlayerName,
                 data.ModVersion,
                 peer.Address.ToString(),
-                now);
+                now,
+                data.PlayerKey,
+                out string? continuesPeerId);
             // The policy first, then the peer id: no message may find a peer that has an id and no policy.
             _itemIds.SetPolicy(session.PeerId, comparison.CreatePolicy());
             _contentComparisons[session.PeerId] = comparison;
             _peerIds[peer] = session.PeerId;
             session.DevEntitlement = data.DevEntitlement;
+            // RS-8: a player who reconnected keeps the run-stats card it had.
+            if (continuesPeerId != null)
+            {
+                Gameplay.NetRunStatsManager.ContinuePlayer(session.PeerId, continuesPeerId);
+                NetLogger.Info($"[Session] {session.PeerId} is the player who was {continuesPeerId} (reconnected)");
+            }
             // DEV-1: fold the newcomer's dev entitlement into the session decision (may auto-enable/fail-closed).
             CoopDevAuthority.HostPeerJoined(session.PeerId, data.DevEntitlement);
             Vote.CoopVoteManager.HostOnMembershipChanged(Now()); // VOTE-1: a live vote's consensus is now void
@@ -6398,9 +6407,12 @@ namespace SULFURTogether.Networking
                 // ReviveRequest/RescueHoldStart/RescueHoldStop are Client→Host only inputs the Host consumes and
                 // answers with its own authoritative broadcast (RescueProgress/RescueCancelled/ReviveAccepted) —
                 // relaying the raw input to other clients would be dead traffic they silently ignore.
+                // RS-8: a DamageTakenReport is the host's run-stats input; other clients ignore it, and it would tell
+                // them every hit this player takes.
                 if (state.Kind != NetPlayerLifeStateKind.ReviveRequest
                     && state.Kind != NetPlayerLifeStateKind.RescueHoldStart
-                    && state.Kind != NetPlayerLifeStateKind.RescueHoldStop)
+                    && state.Kind != NetPlayerLifeStateKind.RescueHoldStop
+                    && state.Kind != NetPlayerLifeStateKind.DamageTakenReport)
                     SendPlayerLifeStateToClients(state, except: peer);
                 return;
             }

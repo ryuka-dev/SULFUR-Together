@@ -62,6 +62,7 @@ namespace SULFURTogether.Networking
         //     HR-13 (same unreleased version) added SummonSpawnRequest (110): a client's Cryo Snakes and Teslacold are
         //     spawned on the host (a client on 48 would spawn them locally, where they hit nothing the host can see),
         //     and RuntimeSpawn's codec 2: the unit's whole rotation and a summon's init values.
+        //     RS-8 (same) appended the client's persistent player key to the HandshakeRequest.
         public const int    ProtocolVersion  = 49;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
@@ -80,6 +81,7 @@ namespace SULFURTogether.Networking
             w.Put(CoopDevEntitlement.Local); // DEV-1: does this client have developer access (-dev true / DevToolsEnabled)?
             w.Put(LocalGameVersion);         // GU102-3: after everything an older host reads, so it still fails on the protocol check first
             w.PutBytesWithLength(requirementBlock); // SR-3: Session.SessionRequirementBlockCodec
+            w.Put(LocalPlayerKey.Value);            // RS-8: the same player again after a reconnect (host-side only)
         }
 
         // Host reads from incoming HandshakeRequest payload.
@@ -98,6 +100,9 @@ namespace SULFURTogether.Networking
                 // SR-3: taken as raw bytes only. An older client sends none and is turned away by the protocol check;
                 // the host decodes the block after every other check has passed.
                 data.RequirementBlock = r.AvailableBytes > 0 ? r.GetBytesWithLength() : null;
+                // RS-8: a key that is not the form a client writes is no key; the player then counts as new.
+                string key = r.AvailableBytes > 0 ? r.GetString(LocalPlayerKey.Length) : "";
+                data.PlayerKey = LocalPlayerKey.IsWellFormed(key) ? key : "";
                 return true;
             }
             catch { return false; }
@@ -153,6 +158,7 @@ namespace SULFURTogether.Networking
         public bool   DevEntitlement;   // DEV-1: client launched with developer access
         public string GameVersion     = ""; // GU102-3: client's game build (Application.version)
         public byte[]? RequirementBlock;    // SR-3: undecoded; null when the client sent none
+        public string PlayerKey       = ""; // RS-8: the client's persistent player key, "" when absent or malformed
     }
 
     internal class HandshakeAcceptedData

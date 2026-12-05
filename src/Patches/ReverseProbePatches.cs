@@ -803,7 +803,7 @@ namespace SULFURTogether.Patches
                 // RS-1: kill attribution — Breakables are tracked separately (destructibles destroyed), and a
                 // player's own death never reaches here (blocked above).
                 if (category != "Breakable" && category != "Player")
-                    NetRunStatsManager.RecordKill(NetRunStatsManager.EntityKey(__instance), RunStatsHostPeerId(), SULFURTogether.Networking.Gameplay.RemoteHitResolver.RemotePeerId);
+                    NetRunStatsManager.RecordKill(NetRunStatsManager.EntityKey(__instance), __instance, RunStatsHostPeerId(), SULFURTogether.Networking.Gameplay.RemoteHitResolver.RemotePeerId);
                 Log.Info($"[Unit] Die << {F(__instance)}");
             }
             catch (Exception ex) { Log.Error($"[Unit.Die] {ex.Message}"); }
@@ -1553,7 +1553,7 @@ namespace SULFURTogether.Patches
                 ReverseProbeSummary.IncrementDeath("Npc");
                 ReverseProbeKnownObjects.RegisterDeath(ID(__instance));
                 NetGameplayProbeManager.ReportDeath(__instance, "Npc.Die", "Npc");
-                NetRunStatsManager.RecordKill(NetRunStatsManager.EntityKey(__instance), RunStatsHostPeerId(), SULFURTogether.Networking.Gameplay.RemoteHitResolver.RemotePeerId);
+                NetRunStatsManager.RecordKill(NetRunStatsManager.EntityKey(__instance), __instance, RunStatsHostPeerId(), SULFURTogether.Networking.Gameplay.RemoteHitResolver.RemotePeerId);
                 Log.Info($"[Npc] Die << {F(__instance)}");
             }
             catch (Exception ex) { Log.Error($"[Npc.Die] {ex.Message}"); }

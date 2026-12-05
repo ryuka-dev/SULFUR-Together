@@ -17,6 +17,9 @@ namespace SULFURTogether.Networking
         public float              LastSeen        { get; set; }
         public bool               IsLocal         { get; set; }
         public bool               DevEntitlement  { get; set; }   // DEV-1: reported at handshake (developer access)
+        /// <summary>RS-8, host only: the player's persistent key (<see cref="LocalPlayerKey"/>), "" when it has none or
+        /// another connected end already holds it. Never sent to other players.</summary>
+        public string             PlayerKey       { get; set; } = "";
 
         public bool IsConnected => State == NetConnectionState.Connected;
 

@@ -35,6 +35,19 @@ namespace SULFURTogether.Networking.Gameplay
         private static float _localPlayerPendingBeforeHp = -1f;
         private static int _runSeq;
 
+        // RS-8: a player who reconnected gets a new session peer id; its numbers stay on the card of the id it had first
+        // in this hosting session (NetSessionManager knows which, by the player's persistent key). Later id → card id.
+        // Belongs to the session, not the run.
+        private static readonly Dictionary<string, string> _cardOf = new Dictionary<string, string>();
+
+        // RS-8: how many reports a player's end can make count, per kind: shots and destructibles are the player's own
+        // word, and so is a client's damage taken. Generous for real play (a fast gun, an explosion through a stack of
+        // crates); the point is that a modified client cannot fill its card. The host's own events are not limited.
+        private const int BudgetShots = 0, BudgetBreaks = 1, BudgetDamageTaken = 2;
+        private static readonly (float Burst, float PerSecond)[] Budgets = { (60f, 30f), (40f, 20f), (60f, 30f) };
+        private static readonly Dictionary<(string Card, int Kind), (float Tokens, float At)> _budget =
+            new Dictionary<(string, int), (float, float)>();
+
         public static bool RunActive { get; private set; }
 
         private static bool IsHost => NetConfig.GetMode() == NetMode.Host;
@@ -64,6 +77,32 @@ namespace SULFURTogether.Networking.Gameplay
             if (RunActive) NetLogger.Info("[RunStats] Session ended mid-run; its stats are dropped");
             ClearRun();
             RunActive = false;
+            _cardOf.Clear();
+        }
+
+        /// <summary>RS-8, host: <paramref name="peerId"/> is the player who had <paramref name="firstPeerId"/> earlier in
+        /// this hosting session. Its numbers go on that card from now on, including the ones of the run in progress.</summary>
+        public static void ContinuePlayer(string peerId, string firstPeerId)
+        {
+            if (!IsHost || string.IsNullOrWhiteSpace(peerId) || string.IsNullOrWhiteSpace(firstPeerId)) return;
+            if (peerId == firstPeerId) return;
+            _cardOf[peerId] = firstPeerId;
+        }
+
+        private static string CardId(string peerId) => _cardOf.TryGetValue(peerId, out var card) ? card : peerId;
+
+        /// <summary>RS-8: one more report of <paramref name="kind"/> from this player fits its budget. The host's own
+        /// events always do.</summary>
+        private static bool WithinBudget(string peerId, int kind)
+        {
+            if (peerId == NetSessionManager.HostPeerId) return true;
+            string card = CardId(peerId);
+            float now = Time.realtimeSinceStartup;
+            var (burst, perSecond) = Budgets[kind];
+            float tokens = _budget.TryGetValue((card, kind), out var b) ? Mathf.Min(burst, b.Tokens + (now - b.At) * perSecond) : burst;
+            bool fits = tokens >= 1f;
+            _budget[(card, kind)] = (fits ? tokens - 1f : tokens, now);
+            return fits;
         }
 
         private static void ClearRun()
@@ -75,6 +114,7 @@ namespace SULFURTogether.Networking.Gameplay
             _killedKeys.Clear();
             _pendingHit.Clear();
             _localPlayerPendingBeforeHp = -1f;
+            _budget.Clear();
         }
 
         /// <summary>Builds the final, host-ordered snapshot (by session Slot) for broadcast/display, filling in a
@@ -96,6 +136,7 @@ namespace SULFURTogether.Networking.Gameplay
             foreach (var session in sessions)
             {
                 var stats = GetOrCreate(session.PeerId).Clone();
+                stats.PeerId = session.PeerId; // RS-8: the card may be kept under the id the player had first
                 stats.PlayerName = session.PlayerName;
                 ordered.Add(stats);
             }
@@ -111,6 +152,7 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static NetRunStats GetOrCreate(string peerId)
         {
+            peerId = CardId(peerId);
             if (!_live.TryGetValue(peerId, out var stats))
             {
                 stats = new NetRunStats { PeerId = peerId };
@@ -122,6 +164,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void RecordShotFired(string peerId)
         {
             if (!IsHost || !RunActive || string.IsNullOrWhiteSpace(peerId)) return;
+            if (!WithinBudget(peerId, BudgetShots)) return;
             GetOrCreate(peerId).ShotsFired++;
         }
 
@@ -130,7 +173,8 @@ namespace SULFURTogether.Networking.Gameplay
         public static void RecordDestructibleDestroyed(string peerId, string breakKey)
         {
             if (!IsHost || !RunActive || string.IsNullOrWhiteSpace(peerId)) return;
-            if (!_creditedBreaks.Add(breakKey)) return;
+            if (_creditedBreaks.Contains(breakKey) || !WithinBudget(peerId, BudgetBreaks)) return;
+            _creditedBreaks.Add(breakKey);
             GetOrCreate(peerId).DestructiblesDestroyed++;
         }
 
@@ -153,10 +197,12 @@ namespace SULFURTogether.Networking.Gameplay
             if (!IsHost || !RunActive || string.IsNullOrWhiteSpace(peerId)) return;
             if (!RemoteHitResolver.IsFinite(actualAmount) || actualAmount <= 0f) return;
             actualAmount = Mathf.Min(actualAmount, RemoteHitResolver.MaxHitDamage);
+            if (!WithinBudget(peerId, BudgetDamageTaken)) return;
             var stats = GetOrCreate(peerId);
-            _exact.TryGetValue(peerId, out var e);
+            string card = CardId(peerId);
+            _exact.TryGetValue(card, out var e);
             e.Taken += actualAmount;
-            _exact[peerId] = e;
+            _exact[card] = e;
             stats.DamageTaken = Mathf.RoundToInt(e.Taken);
         }
 
@@ -167,9 +213,10 @@ namespace SULFURTogether.Networking.Gameplay
             if (!IsHost || !RunActive || string.IsNullOrWhiteSpace(peerId)) return;
             if (!RemoteHitResolver.IsFinite(delta) || delta <= 0f) return;
             var stats = GetOrCreate(peerId);
-            _exact.TryGetValue(peerId, out var e);
+            string card = CardId(peerId);
+            _exact.TryGetValue(card, out var e);
             e.Dealt += delta;
-            _exact[peerId] = e;
+            _exact[card] = e;
             stats.DamageDealt = Mathf.RoundToInt(e.Dealt);
             _lastDamager[entityKey] = peerId;
         }
@@ -260,12 +307,14 @@ namespace SULFURTogether.Networking.Gameplay
             else if (NetConfig.GetMode() == NetMode.Client) NetPlayerLifeManager.ReportActualDamageTakenToHost(amount);
         }
 
-        /// <summary>Attribute a kill to whoever last damaged this entity (falling back to the Host's own peer id for
-        /// unattributed kills — environment, host-only damage sources, etc.), deduped per entity.</summary>
+        /// <summary>Attribute a kill to whoever last damaged this entity, deduped per entity. RS-8: with nothing recorded,
+        /// the game's own record of the unit's last damage decides (<c>Unit.lastDamageDataRecieved</c>, read like any
+        /// damage the host's game deals); a kill that is nobody's (a fall, an enemy's explosion, infighting) counts for
+        /// no one. It used to count for the host.</summary>
         /// <param name="killerPeerId">HR-1: the peer whose hit the host is settling when the death happens inside that
         /// settlement (<c>RemoteHitResolver.RemotePeerId</c>). The death runs inside the game's ReceiveDamage, before the
         /// settlement records the damage, so <c>_lastDamager</c> would still name whoever hit the unit before.</param>
-        public static void RecordKill(int entityKey, string fallbackPeerId, string? killerPeerId = null)
+        public static void RecordKill(int entityKey, object? unit, string hostPeerId, string? killerPeerId = null)
         {
             if (!IsHost || !RunActive) return;
             if (!_killedKeys.Add(entityKey)) return; // already attributed (e.g. Npc.Die + Unit.Die both firing)
@@ -274,10 +323,23 @@ namespace SULFURTogether.Networking.Gameplay
             // postfix that records the hit, so _lastDamager would still name whoever hit the unit before.
             string peerId = !string.IsNullOrWhiteSpace(killerPeerId) ? killerPeerId!
                           : _pendingHit.TryGetValue(entityKey, out var pending) ? pending.PeerId
-                          : _lastDamager.TryGetValue(entityKey, out var lastDamager) ? lastDamager : fallbackPeerId;
+                          : _lastDamager.TryGetValue(entityKey, out var lastDamager) ? lastDamager
+                          : LastDamageSourcePeer(unit, hostPeerId);
             _lastDamager.Remove(entityKey);
             if (string.IsNullOrWhiteSpace(peerId)) return;
             GetOrCreate(peerId).Kills++;
+        }
+
+        private static string? LastDamageSourcePeer(object? unit, string hostPeerId)
+        {
+            try
+            {
+                if (unit is PerfectRandom.Sulfur.Core.Units.Unit u && u != null
+                    && TryGetHostSideDamagePeer(u.lastDamageDataRecieved, hostPeerId, out string peerId))
+                    return peerId;
+            }
+            catch { }
+            return null;
         }
     }
 }
