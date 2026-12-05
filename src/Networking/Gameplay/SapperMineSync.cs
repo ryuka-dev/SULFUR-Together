@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using PerfectRandom.Sulfur.Core.Units;
 
@@ -47,6 +48,39 @@ namespace SULFURTogether.Networking.Gameplay
         private const float MirrorLoadingTtl = 10f;
         private struct LoadingMirror { public Vector3 Position; public float At; }
         private static readonly System.Collections.Generic.List<LoadingMirror> _loading = new System.Collections.Generic.List<LoadingMirror>();
+
+        // RJ-3: HOST, where the mines of this level were laid (a destructible broken there is a mine, not part of the
+        // level a late client regenerates); CLIENT, the mirrors spawned here with the host's point, so a mine sent
+        // again on arrival is not spawned twice.
+        private static readonly System.Collections.Generic.List<Vector3> _laidHere = new System.Collections.Generic.List<Vector3>();
+        private static readonly System.Collections.Generic.List<KeyValuePair<Breakable, Vector3>> _mirrors = new System.Collections.Generic.List<KeyValuePair<Breakable, Vector3>>();
+        private const float SamePointEpsilon = 0.1f;
+
+        /// <summary>HOST: was a mine laid at this point in this level?</summary>
+        public static bool WasLaidAt(Vector3 position)
+        {
+            foreach (var p in _laidHere) if ((p - position).sqrMagnitude <= SamePointEpsilon * SamePointEpsilon) return true;
+            return false;
+        }
+
+        /// <summary>CLIENT: is the mirror of the host's mine at this point here already, or loading?</summary>
+        public static bool HasMirrorAt(Vector3 hostPosition)
+        {
+            _mirrors.RemoveAll(m => m.Key == null);
+            foreach (var m in _mirrors) if ((m.Value - hostPosition).sqrMagnitude <= SamePointEpsilon * SamePointEpsilon) return true;
+            float now = Time.realtimeSinceStartup;
+            foreach (var l in _loading)
+                if (now - l.At <= MirrorLoadingTtl && (l.Position - hostPosition).sqrMagnitude <= SamePointEpsilon * SamePointEpsilon) return true;
+            return false;
+        }
+
+        /// <summary>Level change (with the destructible registry): forget the previous level's mines.</summary>
+        public static void ClearLevel()
+        {
+            _laidHere.Clear();
+            _mirrors.Clear();
+            _loading.Clear();
+        }
 
         /// <summary>CLIENT: the mirror of a host mine at this point starts loading.</summary>
         public static void NoteMirrorLoading(Vector3 hostPosition)
@@ -102,6 +136,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void NoteHostLaid(Vector3 position)
         {
             HostLaid++;
+            _laidHere.Add(position);
             if (LogOn) Plugin.Log.Info($"[SapperMine] host laid a mine at {position:F2}");
         }
 
@@ -126,6 +161,7 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
                 BreakableBreakManager.Register(mine);
+                _mirrors.Add(new KeyValuePair<Breakable, Vector3>(mine, hostPosition));
                 ClientMirrored++;
                 if (LogOn) Plugin.Log.Info($"[SapperMine] client mirrored a mine at {hostPosition:F2} ({mine.name})");
             }

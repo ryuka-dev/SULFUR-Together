@@ -170,6 +170,7 @@ namespace SULFURTogether
             Networking.Gameplay.TeamMarks.TeamMarkManager.Tick(); // #26: team marks
             Networking.Gameplay.NetGameplayProbeManager.TickAliveNpcList(); // RM-1: no repeated entries after a level is shown
             Networking.Gameplay.CardinalFightSyncManager.Tick(); // BGC-2: fail open if a blocked cardinal start is never committed
+            Networking.Gameplay.WorldStateCatchUp.Tick();        // RJ-4: retry catch-up entries whose room was not here yet
             Networking.Gameplay.FrozenSolidDiffProbe.Tick();     // ST-3-DIFF: diagnostic only — dump settled ice-corpse state
             UI.RunStatsOverlay.RunStatsOverlayManager.Tick(); // RS-2: Run-end stat cards over the Hub loading screen
             UI.DownedRescueOverlay.DownedRescueOverlayManager.Tick(); // DR-2: downed/rescue HUD (replaces the old OnGUI prompt)

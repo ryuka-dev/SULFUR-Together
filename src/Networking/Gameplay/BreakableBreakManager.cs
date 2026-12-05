@@ -189,6 +189,7 @@ namespace SULFURTogether.Networking.Gameplay
         private static void NoteBroken(Vector3 key)
         {
             if (_brokenHere.Count >= MaxBrokenRecorded || HasSameKey(_brokenHere, key)) return;
+            if (SapperMineSync.WasLaidAt(key)) return; // a mine is not part of the level a late client regenerates
             _brokenHere.Add(key);
         }
 
@@ -351,6 +352,7 @@ namespace SULFURTogether.Networking.Gameplay
             _unmatched.Clear();
             _brokenHere.Clear();     // RJ-2
             _pendingCatchUp.Clear();
+            SapperMineSync.ClearLevel(); // RJ-3
         }
     }
 }

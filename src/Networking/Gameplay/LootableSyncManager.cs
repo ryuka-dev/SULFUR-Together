@@ -138,6 +138,38 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { NetLogger.Warn($"[LootableSync] mirror failed: {ex.Message}"); }
         }
 
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: the searchables looted in this level, for a client that arrives later (shared loot only).</summary>
+        public static List<Vector3> BuildCatchUp()
+        {
+            var list = new List<Vector3>();
+            if (!SharedLootActive) return list;
+            foreach (var c in _triggered)
+            {
+                if (c == null) continue;
+                list.Add(_registry.TryGetValue(c, out var key) ? key : c.transform.position);
+            }
+            return list;
+        }
+
+        /// <summary>CLIENT: show the searchable as searched (its loot roll is suppressed here). False while it is not here
+        /// yet or its room is switched off.</summary>
+        public static bool TryApplyCatchUp(Vector3 key)
+        {
+            if (!Plugin.Cfg.EnableLootableSync.Value) return true;
+            Component target = FindMatch(key);
+            if (target == null) return false;
+            if (_triggered.Contains(target)) return true;
+            if (!target.gameObject.activeInHierarchy) return false;
+            _triggered.Add(target);
+            _applyingMirror = true;
+            try { InvokeTrigger(target); }
+            finally { _applyingMirror = false; }
+            if (LogOn) NetLogger.Info($"[LootableSync] catch-up TRIGGERED name={target.name} near {key:F1}");
+            return true;
+        }
+
         // ----------------------------------------------------------------- helpers
 
         // Replay the loot object's open on a mirror / host copy via its own Trigger(). Targeted (only the loot trigger

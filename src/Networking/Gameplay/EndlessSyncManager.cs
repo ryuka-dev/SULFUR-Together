@@ -487,7 +487,10 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
-                // Shared-mode pickup: cosmetic orbs (0) + a pending pickup collected via first-wins.
+                // Shared-mode pickup: cosmetic orbs (0) + a pending pickup collected via first-wins. A drop this end has
+                // already (RJ-3: sent again on arrival) spawns no second set of orbs.
+                lock (_pendingDrops)
+                    for (int i = 0; i < _pendingDrops.Count; i++) if (_pendingDrops[i].Id == msg.DropId) return;
                 object? orbMgr = ResolveOrbManager();
                 if (orbMgr != null && _spawnOrb != null)
                 {
@@ -503,6 +506,23 @@ namespace SULFURTogether.Networking.Gameplay
                 }
             }
             catch (Exception ex) { Plugin.Log.Warn($"[Endless] ApplyDrop failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        /// <summary>RJ-3 (HOST): the shared XP drops nobody has collected yet, for a client that arrives later.</summary>
+        public static System.Collections.Generic.List<NetEndlessXpDrop> BuildXpCatchUp()
+        {
+            var list = new System.Collections.Generic.List<NetEndlessXpDrop>();
+            if (!Enabled || NetGameplaySyncBridge.BossMode != NetMode.Host) return list;
+            if (!NetBossEncounterManager.TryGetRunContext(out string chap, out int lvl, out bool hasSeed, out int seed))
+            { chap = ""; lvl = -1; hasSeed = false; seed = 0; }
+            lock (_pendingDrops)
+                foreach (var d in _pendingDrops)
+                    list.Add(new NetEndlessXpDrop
+                    {
+                        ChapterName = chap, LevelIndex = lvl, HasLevelSeed = hasSeed, LevelSeed = seed,
+                        DropId = d.Id, Position = d.Pos, TotalXp = d.TotalXp, OrbCount = d.OrbCount,
+                    });
+            return list;
         }
 
         // ---------------------------------------------------------------- EM-5c: first-damage/last-hit attribution + award

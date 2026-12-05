@@ -1980,10 +1980,11 @@ namespace SULFURTogether.Networking.Gameplay
         private static readonly List<KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>> _hostRuntimeSpawns
             = new List<KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>>();
 
-        /// <summary>RM-1 (HOST): this unit's runtime spawn was just broadcast to the clients.</summary>
-        public static void NoteHostRuntimeSpawnBroadcast(object? unit, NetRuntimeSpawn msg)
+        /// <summary>RM-1 (HOST): this unit's runtime spawn was just broadcast to the clients. A Sapper mine (SM-1) is kept
+        /// for RJ-3 only: it is a destructible, removed on each end by its own break, not by RM-1.</summary>
+        public static void NoteHostRuntimeSpawnBroadcast(object? unit, NetRuntimeSpawn msg, bool mine = false)
         {
-            if (unit is UnityEngine.Object uo && !ReferenceEquals(uo, null)) _hostBroadcastRuntimeUnits.Add(uo.GetInstanceID());
+            if (!mine && unit is UnityEngine.Object uo && !ReferenceEquals(uo, null)) _hostBroadcastRuntimeUnits.Add(uo.GetInstanceID());
             if (unit is PerfectRandom.Sulfur.Core.Units.Unit u && u != null && msg != null)
                 _hostRuntimeSpawns.Add(new KeyValuePair<PerfectRandom.Sulfur.Core.Units.Unit, NetRuntimeSpawn>(u, msg));
         }

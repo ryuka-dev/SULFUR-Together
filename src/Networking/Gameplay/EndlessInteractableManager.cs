@@ -43,8 +43,12 @@ namespace SULFURTogether.Networking.Gameplay
         private static object? _hostCaptureReward;   // the CardReward being executed (for its cardKey)
         private static int _hostCaptureBaseline = -1; // spawnedInteractables.Count before the branch ran
 
+        // ---- RJ-3: host, each broadcast interactable with its message, for a client that arrives later ----
+        private static readonly List<KeyValuePair<GameObject, NetEndlessInteractable>> _hostLive = new List<KeyValuePair<GameObject, NetEndlessInteractable>>();
+
         // ---- client tracking for host-synced cleanup ----
         private static readonly List<GameObject> _clientMirrored = new List<GameObject>();
+        private static readonly HashSet<int> _clientMirroredIds = new HashSet<int>(); // RJ-3: a resent one is not mirrored twice
         private static int _clientLastTransition = -1;
 
         // ---- reflection ----
@@ -64,6 +68,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void Reset()
         {
             ClientClearMirrored("run reset");
+            _hostLive.Clear();
             _hostCaptureReward = null;
             _hostCaptureBaseline = -1;
             _clientLastTransition = -1;
@@ -124,11 +129,23 @@ namespace SULFURTogether.Networking.Gameplay
                         RotationY  = root.transform.eulerAngles.y,
                     };
                     HostBroadcast++;
+                    _hostLive.Add(new KeyValuePair<GameObject, NetEndlessInteractable>(root.gameObject, msg));
                     if (LogOn) Plugin.Log.Info($"[Endless] EM-7e host interactable id={msg.SpawnId} card={cardKey} prefab={msg.PrefabName} loot={msg.StaticLootItemId} pos={msg.Position}");
                     NetGameplaySyncBridge.BroadcastHostEndlessInteractable(msg);
                 }
             }
             catch (Exception ex) { Plugin.Log.Warn($"[Endless] EM-7e HostCaptureAndBroadcast failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        /// <summary>RJ-3 (HOST): the card-spawned interactables still standing (an arena transition destroys them), for a
+        /// client that arrives later.</summary>
+        public static List<NetEndlessInteractable> BuildCatchUp()
+        {
+            _hostLive.RemoveAll(e => e.Key == null);
+            var list = new List<NetEndlessInteractable>();
+            if (!Enabled || NetGameplaySyncBridge.BossMode != NetMode.Host) return list;
+            foreach (var e in _hostLive) list.Add(e.Value);
+            return list;
         }
 
         // ================================================================== CLIENT
@@ -141,6 +158,8 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 if (!Enabled || msg == null || NetGameplaySyncBridge.BossMode != NetMode.Client) return;
                 if (EndlessSyncManager.IsIndependentMode) return; // this slice is Shared mode only
+                if (_clientMirroredIds.Contains(msg.SpawnId))
+                { if (LogOn) Plugin.Log.Info($"[Endless] EM-7e client has interactable id={msg.SpawnId} already"); return; }
 
                 // Run-context validation (don't spawn into the wrong level), matching the runtime-spawn mirror.
                 if (NetBossEncounterManager.TryGetRunContext(out string chap, out int lvl, out _, out _)
@@ -188,6 +207,7 @@ namespace SULFURTogether.Networking.Gameplay
 
                 SetupMirroredInteractable(go);
                 _clientMirrored.Add(go);
+                _clientMirroredIds.Add(msg.SpawnId);
                 ClientMirrored++;
                 if (LogOn) Plugin.Log.Info($"[Endless] EM-7e client mirrored interactable id={msg.SpawnId} prefab={msg.PrefabName} pos={msg.Position}");
             }
@@ -276,6 +296,7 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static void ClientClearMirrored(string reason)
         {
+            _clientMirroredIds.Clear();
             if (_clientMirrored.Count == 0) return;
             int n = 0;
             foreach (var go in _clientMirrored)

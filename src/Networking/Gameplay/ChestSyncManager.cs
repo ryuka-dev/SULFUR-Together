@@ -167,21 +167,53 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
-                // Visual-only open: mark looted + play the Open animation. NEVER call OnInteract / SetContainedItem here —
-                // that would roll a second (divergent) loot item. The authoritative loot arrives via the world-drop mirror.
-                _applyingMirror = true;
-                try
-                {
-                    _lootedField?.SetValue(target, true);
-                    Animator anim = _modelAnimField?.GetValue(target) as Animator;
-                    if (anim == null) anim = target.GetComponentInChildren<Animator>();
-                    if (anim != null) anim.SetTrigger("Open");
-                }
-                finally { _applyingMirror = false; }
+                ShowOpened(target);
 
                 if (LogOn) NetLogger.Info($"[ChestSync] mirror peer={m.PeerId} OPENED name={target.name} near {m.Position:F1}");
             }
             catch (Exception ex) { NetLogger.Warn($"[ChestSync] mirror failed: {ex.Message}"); }
+        }
+
+        /// <summary>Visual-only open: mark looted + play the Open animation. NEVER call OnInteract / SetContainedItem here —
+        /// that would roll a second (divergent) loot item. The authoritative loot arrives via the world-drop mirror.</summary>
+        private static void ShowOpened(Container target)
+        {
+            _applyingMirror = true;
+            try
+            {
+                _lootedField?.SetValue(target, true);
+                Animator anim = _modelAnimField?.GetValue(target) as Animator;
+                if (anim == null) anim = target.GetComponentInChildren<Animator>();
+                if (anim != null) anim.SetTrigger("Open");
+            }
+            finally { _applyingMirror = false; }
+        }
+
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: the chests looted in this level, for a client that arrives later (shared loot only; the loot
+        /// itself reaches it as world pickups).</summary>
+        public static List<Vector3> BuildCatchUp()
+        {
+            var list = new List<Vector3>();
+            if (!SharedLootActive || !ResolveMembers()) return list;
+            foreach (var kv in _registry)
+                if (kv.Key != null && IsLooted(kv.Key)) list.Add(kv.Value);
+            return list;
+        }
+
+        /// <summary>CLIENT: show the chest open. False while it is not here yet or its room is switched off.</summary>
+        public static bool TryApplyCatchUp(Vector3 key)
+        {
+            if (!Plugin.Cfg.EnableChestSync.Value || !ResolveMembers()) return true;
+            Container target = FindMatch(key);
+            if (target == null) return false;
+            if (IsLooted(target)) return true;
+            if (!target.gameObject.activeInHierarchy) return false;
+            _requested.Remove(target);
+            ShowOpened(target);
+            if (LogOn) NetLogger.Info($"[ChestSync] catch-up OPENED name={target.name} near {key:F1}");
+            return true;
         }
 
         // ----------------------------------------------------------------- helpers

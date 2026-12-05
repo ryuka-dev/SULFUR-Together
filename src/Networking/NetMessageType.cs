@@ -522,5 +522,9 @@ namespace SULFURTogether.Networking
         /// <summary>RJ-2 host→client: the destructibles broken in the host's level before the client arrived in it — see
         /// BreakableBreakManager.ApplyCatchUp.</summary>
         BreakableCatchUp        = 111,
+
+        /// <summary>RJ-4 host→client: the lasting changes to the level's own objects (doors, gates, room doors, crypt
+        /// completions, looted chests and searchables) made before the client arrived in it — see WorldStateCatchUp.</summary>
+        WorldStateCatchUp       = 112,
     }
 }

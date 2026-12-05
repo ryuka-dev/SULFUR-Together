@@ -20,6 +20,10 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static int _seq;
         private static float _lastUiSentAt;
+
+        // RJ-4: HOST, the challenges completed in this level; CLIENT, the completions already played here.
+        private static readonly System.Collections.Generic.List<Vector3> _completed = new System.Collections.Generic.List<Vector3>();
+        private static readonly System.Collections.Generic.List<Vector3> _appliedCompleted = new System.Collections.Generic.List<Vector3>();
         private const float UiSendInterval = 0.2f; // throttle the per-frame UI string (cosmetic, latest-wins)
 
         // Guard so applying a mirrored CryptUI update on the client doesn't recurse through the UpdateInfo/TurnOff hooks.
@@ -39,6 +43,7 @@ namespace SULFURTogether.Networking.Gameplay
                 if (!Enabled || !IsHost) return;
                 if (!NetGameplaySyncBridge.IsSessionActive) return;
                 if (!(manager is Component c) || c == null) return;
+                if (completed) _completed.Add(c.transform.position); // RJ-4: a client that arrives later gets it too
 
                 NetGameplaySyncBridge.ReportLocalCryptChallengeState(new NetCryptChallengeState
                 {
@@ -126,12 +131,17 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 if (LogOn) NetLogger.Info($"[CryptChallenge] client no local CryptChallengeManager near {m.Position:F1}");
             }
+            else if (completed && WasAppliedNear(m.Position))
+            {
+                if (LogOn) NetLogger.Info($"[CryptChallenge] client completion near {m.Position:F1} already played here");
+            }
             else
             {
                 // Replay the exact prefab wiring: onChallengeCompleted opens the reward room (with the exit teleport);
                 // onChallengeFailed replays the failure consequences.
                 try { (completed ? mgr.onChallengeCompleted : mgr.onChallengeFailed)?.Invoke(); }
                 catch (Exception ex) { NetLogger.Warn($"[CryptChallenge] client outcome invoke failed: {ex.Message}"); }
+                if (completed) _appliedCompleted.Add(m.Position);
             }
 
             _applyingUi = true;
@@ -151,6 +161,40 @@ namespace SULFURTogether.Networking.Gameplay
             }
 
             if (LogOn) NetLogger.Info($"[CryptChallenge] client applied {(completed ? "COMPLETED" : "FAILED")} near {m.Position:F1} (mgr={(mgr != null)})");
+        }
+
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: the challenges completed in this level. A failure is never sent again: it kills the player.</summary>
+        public static System.Collections.Generic.List<Vector3> BuildCatchUp()
+            => Enabled ? new System.Collections.Generic.List<Vector3>(_completed) : new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>CLIENT: play a completion the host had before this end arrived (it opens the reward room and its exit).
+        /// False while the crypt is not here yet or its room is switched off.</summary>
+        public static bool TryApplyCatchUp(Vector3 key)
+        {
+            if (!Enabled) return true;
+            if (WasAppliedNear(key)) return true;
+            CryptChallengeManager? mgr = FindLocalManager(key);
+            if (mgr == null) return false;
+            try { mgr.onChallengeCompleted?.Invoke(); }
+            catch (Exception ex) { NetLogger.Warn($"[CryptChallenge] catch-up completion invoke failed: {ex.Message}"); }
+            _appliedCompleted.Add(key);
+            if (LogOn) NetLogger.Info($"[CryptChallenge] catch-up COMPLETED near {key:F1}");
+            return true;
+        }
+
+        private static bool WasAppliedNear(Vector3 key)
+        {
+            foreach (var p in _appliedCompleted) if ((p - key).sqrMagnitude <= MatchEpsilon * MatchEpsilon) return true;
+            return false;
+        }
+
+        /// <summary>Level change: the crypts belong to the level that is gone.</summary>
+        public static void Clear()
+        {
+            _completed.Clear();
+            _appliedCompleted.Clear();
         }
 
         private static CryptChallengeManager? FindLocalManager(Vector3 key)

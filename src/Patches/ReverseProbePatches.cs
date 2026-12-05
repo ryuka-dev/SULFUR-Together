@@ -411,6 +411,9 @@ namespace SULFURTogether.Patches
                 SULFURTogether.Networking.Gameplay.CardinalFightSyncManager.Clear(); // Phase BGC drop prev level's cardinal-room state
                 SULFURTogether.Networking.Gameplay.WorldPickupManager.Clear();     // World item-drop: drop prev level's pickup registry
                 SULFURTogether.Networking.Gameplay.TriggerSpawnSyncManager.Clear(); // Issue #5 drop prev level's fired-trigger set
+                SULFURTogether.Networking.Gameplay.TriggerDoorSyncManager.Clear();  // RJ-4 drop prev level's fired door triggers
+                SULFURTogether.Networking.Gameplay.CryptChallengeSyncManager.Clear(); // RJ-4 drop prev level's crypt completions
+                SULFURTogether.Networking.Gameplay.WorldStateCatchUp.Clear();       // RJ-4 drop catch-up entries still waiting
                 SULFURTogether.Networking.Gameplay.EndlessSyncManager.Reset();      // EM-3 drop prev Endless run's wave-state baseline
                 SULFURTogether.Networking.Gameplay.EndlessCardManager.Reset();      // EM-6b drop prev run's card-manifest event state
                 SeamlessStartLevelPatches.Clear();                                  // NP-3 our black screen must never outlive its level
@@ -722,6 +725,9 @@ namespace SULFURTogether.Patches
                 SULFURTogether.Networking.Gameplay.CardinalFightSyncManager.Clear(); // Phase BGC drop prev level's cardinal-room state
                 SULFURTogether.Networking.Gameplay.WorldPickupManager.Clear();     // World item-drop: drop prev level's pickup registry
                 SULFURTogether.Networking.Gameplay.TriggerSpawnSyncManager.Clear(); // Issue #5 drop prev level's fired-trigger set
+                SULFURTogether.Networking.Gameplay.TriggerDoorSyncManager.Clear();  // RJ-4 drop prev level's fired door triggers
+                SULFURTogether.Networking.Gameplay.CryptChallengeSyncManager.Clear(); // RJ-4 drop prev level's crypt completions
+                SULFURTogether.Networking.Gameplay.WorldStateCatchUp.Clear();       // RJ-4 drop catch-up entries still waiting
                 SULFURTogether.Networking.Gameplay.EndlessSyncManager.Reset();      // EM-3 drop prev Endless run's wave-state baseline
                 SULFURTogether.Networking.Gameplay.EndlessCardManager.Reset();      // EM-6b drop prev run's card-manifest event state
                 SeamlessStartLevelPatches.Clear();                                  // NP-3 our black screen must never outlive its level

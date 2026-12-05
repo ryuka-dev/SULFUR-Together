@@ -36,6 +36,7 @@ namespace SULFURTogether.Networking.Gameplay
         // Reflection: MetalGate.Close() / Open() (Gameplay assembly, not referenced).
         private static MethodInfo? _closeMethod;
         private static MethodInfo? _openMethod;
+        private static FieldInfo? _startClosedField; // MetalGate.startClosed (private serialized): its state as the level starts
         private static bool _methodsResolved;
 
         public static bool IsApplyingMirror => _applyingMirror;
@@ -292,6 +293,40 @@ namespace SULFURTogether.Networking.Gameplay
             catch { return null; }
         }
 
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: each gate whose state is not the one it starts the level in (closed for a fight under way, or
+        /// opened by something), for a client that arrives later and has every gate as the level starts.</summary>
+        public static List<KeyValuePair<Vector3, bool>> BuildCatchUp()
+        {
+            var list = new List<KeyValuePair<Vector3, bool>>();
+            if (!Enabled || !ResolveMethods()) return list;
+            foreach (var kv in _lastState)
+            {
+                Component c = kv.Key;
+                if (c == null) continue;
+                if (_startClosedField != null && _startClosedField.GetValue(c) is bool startClosed && startClosed == kv.Value) continue;
+                list.Add(new KeyValuePair<Vector3, bool>(ResolvePos(c), kv.Value));
+            }
+            return list;
+        }
+
+        /// <summary>CLIENT: put the gate in the host's state. False while it is not here yet or its room is switched off
+        /// (its animator would drop the change).</summary>
+        public static bool TryApplyCatchUp(Vector3 key, bool closed)
+        {
+            if (!Enabled || !ResolveMethods()) return true;
+            Component target = FindMatch(key);
+            if (target == null || !target.gameObject.activeInHierarchy) return false;
+            var method = closed ? _closeMethod : _openMethod;
+            _applyingMirror = true;
+            try { method!.Invoke(target, null); }
+            finally { _applyingMirror = false; }
+            _lastState[target] = closed;
+            if (LogOn) NetLogger.Info($"[GateSync] catch-up {(closed ? "CLOSE" : "OPEN")} name={target.name} near {key}");
+            return true;
+        }
+
         // ----------------------------------------------------------------- helpers
 
         private static Vector3 ResolvePos(Component c)
@@ -330,6 +365,7 @@ namespace SULFURTogether.Networking.Gameplay
                 {
                     _closeMethod = HarmonyLib.AccessTools.Method(t, "Close", Type.EmptyTypes);
                     _openMethod  = HarmonyLib.AccessTools.Method(t, "Open",  Type.EmptyTypes);
+                    _startClosedField = HarmonyLib.AccessTools.Field(t, "startClosed");
                 }
             }
             catch { }

@@ -188,6 +188,7 @@ namespace SULFURTogether.Patches
         // is blocked. Membership is still reported in the postfix below (grace only defers the door).
         private static void PlayerTrigger_Trigger_Pre(object __instance)
         {
+            TriggerDoorSyncManager.BeforeLocalTrigger(__instance); // RJ-4: the doors as they were, before this fire
             ArenaLockdownManager.BeginLocalGraceIfSeal(__instance);
         }
 

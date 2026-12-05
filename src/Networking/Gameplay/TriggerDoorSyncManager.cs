@@ -24,6 +24,17 @@ namespace SULFURTogether.Networking.Gameplay
         private static Type? _triggerType;
         private static bool _typeResolved;
         private static FieldInfo? _eventField;
+        private static FieldInfo? _onlyOnceField; // PlayerTrigger.onlyOnce (private serialized)
+
+        // RJ-4: the door triggers that have fired in this level on any end (this end's own fires and the ones mirrored
+        // here). A one-shot trigger fires once per player, but the room it seals is shared: a player crossing it after
+        // someone else did must not seal the room again for everyone.
+        private static readonly List<Vector3> _fired = new List<Vector3>();
+
+        // The door states just before the local trigger now running fired (BeforeLocalTrigger -> CaptureLocalTrigger).
+        private static object? _preTrigger;
+        private static bool _preWasTriggered;
+        private static readonly List<(GameObject go, bool active)> _preDoors = new List<(GameObject, bool)>();
 
         private static bool Enabled
         {
@@ -36,6 +47,25 @@ namespace SULFURTogether.Networking.Gameplay
 
         // ----------------------------------------------------------------- capture (PlayerTrigger.Trigger postfix)
 
+        /// <summary>PlayerTrigger.Trigger PREFIX: note whether the trigger had fired and its doors' states, so the postfix
+        /// can tell a real fire and undo one that another end's fire already covers.</summary>
+        public static void BeforeLocalTrigger(object trigger)
+        {
+            _preTrigger = null;
+            _preDoors.Clear();
+            try
+            {
+                if (!Enabled || !NetGameplaySyncBridge.IsSessionActive) return;
+                if (!(trigger is Component c) || c == null) return;
+                var targets = ExtractDoorTargets(trigger);
+                if (targets.Count == 0) return;
+                _preTrigger = trigger;
+                GateSyncManager.TryReadHasBeenTriggered(trigger, out _preWasTriggered);
+                foreach (var t in targets) _preDoors.Add((t.go, t.go.activeSelf));
+            }
+            catch { _preTrigger = null; _preDoors.Clear(); }
+        }
+
         public static void CaptureLocalTrigger(object trigger)
         {
             try
@@ -46,6 +76,23 @@ namespace SULFURTogether.Networking.Gameplay
 
                 var targets = ExtractDoorTargets(trigger);
                 if (targets.Count == 0) return; // ordinary trigger with no door SetActive — nothing to sync
+
+                // RJ-4: a one-shot trigger that had already fired here did nothing now.
+                bool known = ReferenceEquals(_preTrigger, trigger);
+                bool onlyOnce = IsOnlyOnce(trigger);
+                if (known && onlyOnce && _preWasTriggered) return;
+
+                // RJ-4: the room was sealed by another end's crossing of this trigger (it may be open again since): this
+                // end's first crossing does not seal it again. Its doors go back to how they were, and nothing is sent.
+                if (known && onlyOnce && IsFiredNear(c.transform.position))
+                {
+                    int restored = 0;
+                    foreach (var (go, active) in _preDoors)
+                        if (go != null && go.activeSelf != active) { go.SetActive(active); restored++; }
+                    if (LogOn) NetLogger.Info($"[DoorSync] trigger={c.name} already fired on another end: {restored} door(s) put back, not sent");
+                    return;
+                }
+                NoteFired(c.transform.position);
 
                 var msg = new NetTriggerDoors { Sequence = ++_seq, TriggerPos = c.transform.position };
                 foreach (var t in targets)
@@ -78,6 +125,7 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
+                NoteFired(m.TriggerPos);
                 var targets = ExtractDoorTargets(trigger);
                 int applied = 0;
                 foreach (var entry in m.Doors)
@@ -94,6 +142,77 @@ namespace SULFURTogether.Networking.Gameplay
                 if (LogOn) NetLogger.Info($"[DoorSync] mirror peer={m.PeerId} trigger near {m.TriggerPos} applied={applied}/{m.Doors.Count}");
             }
             catch (Exception ex) { NetLogger.Warn($"[DoorSync] mirror failed: {ex.Message}"); }
+        }
+
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: every door trigger fired in this level, with its doors as they are now, for a client that
+        /// arrives later.</summary>
+        public static List<NetTriggerDoors> BuildCatchUp()
+        {
+            var list = new List<NetTriggerDoors>();
+            if (!Enabled) return list;
+            foreach (var pos in _fired)
+            {
+                object? trigger = FindMatchTrigger(pos, includeInactive: true);
+                if (trigger == null) continue;
+                var msg = new NetTriggerDoors { TriggerPos = pos };
+                foreach (var t in ExtractDoorTargets(trigger))
+                    msg.Doors.Add(new NetTriggerDoors.DoorEntry { Name = t.go.name, Active = t.go.activeSelf });
+                if (msg.Doors.Count > 0) list.Add(msg);
+            }
+            return list;
+        }
+
+        /// <summary>CLIENT: the trigger has fired on the host; set its doors as the host has them. False while the trigger
+        /// is not here yet.</summary>
+        public static bool TryApplyCatchUp(Vector3 triggerPos, List<NetTriggerDoors.DoorEntry> doors)
+        {
+            if (!Enabled) return true;
+            NoteFired(triggerPos);
+            object? trigger = FindMatchTrigger(triggerPos, includeInactive: true);
+            if (trigger == null) return false;
+            var targets = ExtractDoorTargets(trigger);
+            int applied = 0;
+            foreach (var entry in doors)
+                foreach (var t in targets)
+                {
+                    if (!string.Equals(t.go.name, entry.Name, StringComparison.Ordinal)) continue;
+                    if (t.go.activeSelf != entry.Active) t.go.SetActive(entry.Active);
+                    applied++;
+                    break;
+                }
+            if (LogOn) NetLogger.Info($"[DoorSync] catch-up trigger near {triggerPos} applied={applied}/{doors.Count}");
+            return true;
+        }
+
+        private static void NoteFired(Vector3 pos)
+        {
+            if (!IsFiredNear(pos)) _fired.Add(pos);
+        }
+
+        private static bool IsFiredNear(Vector3 pos)
+        {
+            foreach (var p in _fired) if ((p - pos).sqrMagnitude <= MatchEpsilon * MatchEpsilon) return true;
+            return false;
+        }
+
+        private static bool IsOnlyOnce(object trigger)
+        {
+            try
+            {
+                if (_onlyOnceField == null) _onlyOnceField = trigger.GetType().GetField("onlyOnce", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                return _onlyOnceField?.GetValue(trigger) is bool b && b;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Level change: the triggers belong to the level that is gone.</summary>
+        public static void Clear()
+        {
+            _fired.Clear();
+            _preTrigger = null;
+            _preDoors.Clear();
         }
 
         // ----------------------------------------------------------------- helpers
@@ -124,13 +243,15 @@ namespace SULFURTogether.Networking.Gameplay
             return list;
         }
 
-        private static object FindMatchTrigger(Vector3 key)
+        private static object FindMatchTrigger(Vector3 key, bool includeInactive = false)
         {
             try
             {
                 var t = ResolveTriggerType();
                 if (t == null) return null;
-                var all = UnityEngine.Object.FindObjectsOfType(t);
+                var all = includeInactive
+                    ? UnityEngine.Object.FindObjectsByType(t, FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    : UnityEngine.Object.FindObjectsOfType(t);
                 Component best = null;
                 float bestSqr = MatchEpsilon * MatchEpsilon;
                 foreach (var o in all)

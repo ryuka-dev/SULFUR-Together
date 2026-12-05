@@ -3126,8 +3126,9 @@ namespace SULFURTogether.Networking
         }
 
         // WID-7: a client that arrives in the host's level gets every synced pickup the host still holds there, RJ-2
-        // every destructible broken there so far, and RJ-3 every runtime-spawned unit still alive there, once per level
-        // instance. Arrived = both ends report the same level (and
+        // every destructible broken there so far, RJ-3 every runtime-spawned unit, Sapper mine, Endless interactable and
+        // shared XP drop still there, and RJ-4 the doors, gates, crypt completions and looted containers, once per level
+        // instance. Each part checks its own feature switch. Arrived = both ends report the same level (and
         // seed, when the seed decides) and neither is loading; the run-state reports are the canonical source of where a
         // peer is.
         private readonly Dictionary<string, string> _arrivalCatchUpSent = new Dictionary<string, string>();
@@ -3138,7 +3139,6 @@ namespace SULFURTogether.Networking
             bool pickups = Plugin.Cfg.EnableWorldItemDropSync.Value;
             bool breakables = Plugin.Cfg.EnableBreakableSync.Value;
             bool runtimeUnits = Plugin.Cfg.EnableRuntimeSpawnSync.Value;
-            if (!pickups && !breakables && !runtimeUnits) return;
             if (string.IsNullOrEmpty(peerId)) return;
             try
             {
@@ -3167,6 +3167,8 @@ namespace SULFURTogether.Networking
                 if (pickups) SendWorldPickupCatchUp(peer, peerId, local, level);
                 if (breakables) SendBreakableCatchUp(peer, peerId, local, level);
                 if (runtimeUnits) SendRuntimeSpawnCatchUp(peer, peerId, level);
+                SendEndlessCatchUp(peer, peerId, level);
+                SendWorldStateCatchUp(peer, peerId, local, level);
             }
             catch (Exception ex) { NetLogger.Warn($"[CatchUp] level arrival catch-up to {peerId} failed: {ex.Message}"); }
         }
@@ -3231,6 +3233,71 @@ namespace SULFURTogether.Networking
                 NetLogger.Info($"[RuntimeSpawn] catch-up to {peerId}: {spawns.Count} live runtime unit(s) in {level}");
             }
             catch (Exception ex) { NetLogger.Warn($"[RuntimeSpawn] catch-up to {peerId} failed: {ex.Message}"); }
+        }
+
+        // RJ-3: Endless mode's card-spawned interactables and uncollected shared XP drops, as the messages they are; the
+        // client skips the ones it has.
+        private void SendEndlessCatchUp(NetPeer peer, string peerId, string level)
+        {
+            try
+            {
+                var interactables = Gameplay.EndlessInteractableManager.BuildCatchUp();
+                int sent = 0;
+                foreach (var msg in interactables)
+                {
+                    var routed = Session.ItemIdMessageFilter.Apply(msg, _itemIds.Outbound(ItemIdPeerKey(peer)));
+                    if (routed == null) continue; // its fixed item does not cross to this peer
+                    var w = NetMessage.For(NetMessageType.EndlessInteractable);
+                    Gameplay.NetEndlessInteractableCodec.Write(w, routed);
+                    peer.Send(w, DeliveryMethod.ReliableOrdered);
+                    sent++;
+                }
+                var drops = Gameplay.EndlessSyncManager.BuildXpCatchUp();
+                foreach (var msg in drops)
+                {
+                    var w = NetMessage.For(NetMessageType.EndlessXpDrop);
+                    Gameplay.NetEndlessXpDropCodec.Write(w, msg);
+                    peer.Send(w, DeliveryMethod.ReliableOrdered);
+                }
+                if (sent + drops.Count > 0)
+                    NetLogger.Info($"[Endless] catch-up to {peerId}: {sent} interactable(s), {drops.Count} XP drop(s) in {level}");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Endless] catch-up to {peerId} failed: {ex.Message}"); }
+        }
+
+        // RJ-4: the level's own objects as the host has them.
+        private void SendWorldStateCatchUp(NetPeer peer, string peerId, NetRunState local, string level)
+        {
+            try
+            {
+                var msg = Gameplay.WorldStateCatchUp.Build();
+                if (msg.Entries.Count == 0) return;
+                msg.ChapterName = local.ChapterName;
+                msg.LevelIndex = local.LevelIndex;
+                msg.HasLevelSeed = local.HasLevelSeed;
+                msg.LevelSeed = local.LevelSeed;
+                var w = NetMessage.For(NetMessageType.WorldStateCatchUp);
+                Gameplay.NetWorldStateCatchUpCodec.Write(w, msg);
+                peer.Send(w, DeliveryMethod.ReliableOrdered);
+                NetLogger.Info($"[CatchUp] world state to {peerId}: {msg.Entries.Count} change(s) ({Gameplay.WorldStateCatchUp.Describe(msg)}) in {level}");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[CatchUp] world state to {peerId} failed: {ex.Message}"); }
+        }
+
+        private void HandleWorldStateCatchUp(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Client || peer != _hostPeer) return; // only the host's level has an authority on it
+            if (!Gameplay.NetWorldStateCatchUpCodec.TryRead(reader, out var msg))
+            {
+                NetLogger.Warn("[CatchUp] malformed WorldStateCatchUp packet");
+                return;
+            }
+            if (!msg.MatchesScene(_runStates.LocalState))
+            {
+                NetLogger.Info($"[CatchUp] world state for {msg.ChapterName}:{msg.LevelIndex} ignored: this end is in another level");
+                return;
+            }
+            Gameplay.WorldStateCatchUp.Apply(msg);
         }
 
         private void HandleBreakableCatchUp(NetPeer peer, NetDataReader reader)
@@ -4869,6 +4936,9 @@ namespace SULFURTogether.Networking
                         break;
                     case NetMessageType.BreakableCatchUp:
                         HandleBreakableCatchUp(peer, reader);
+                        break;
+                    case NetMessageType.WorldStateCatchUp:
+                        HandleWorldStateCatchUp(peer, reader);
                         break;
                     case NetMessageType.EndlessCardManifest:
                         HandleEndlessCardManifest(peer, reader);

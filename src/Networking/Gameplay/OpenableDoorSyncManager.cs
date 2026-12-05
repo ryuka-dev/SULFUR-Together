@@ -39,6 +39,8 @@ namespace SULFURTogether.Networking.Gameplay
         private static MethodInfo? _openMethod;
         private static FieldInfo? _isCloseableField;
         private static bool _membersResolved;
+        // OpenableDoor.opened (private): set by Open(), never cleared for a door that cannot close.
+        private static readonly AccessTools.FieldRef<OpenableDoor, bool>? _opened = ResolveOpenedField();
 
         public static bool IsApplyingMirror => _applyingMirror;
 
@@ -98,6 +100,14 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
+                // Already open here (both players opened it at once): Open() would play the animation and the door's
+                // open events a second time.
+                if (IsOpened(target))
+                {
+                    if (LogOn) NetLogger.Info($"[KeyDoor] mirror peer={m.PeerId} already open locally name={target.name}");
+                    return;
+                }
+
                 // Guard so the resulting Open postfix does NOT re-broadcast (would echo).
                 _applyingMirror = true;
                 try { _openMethod!.Invoke(target, null); }
@@ -108,7 +118,62 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { NetLogger.Warn($"[KeyDoor] mirror failed: {ex.Message}"); }
         }
 
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: every one-way door open in this level, for a client that arrives later.</summary>
+        public static List<Vector3> BuildCatchUp()
+        {
+            var list = new List<Vector3>();
+            if (!Enabled || _opened == null || !ResolveMembers()) return list;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<OpenableDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d == null || IsCloseable(d) || !IsOpened(d)) continue;
+                if (!_registry.TryGetValue(d, out var key)) { key = d.transform.position; _registry[d] = key; }
+                list.Add(key);
+            }
+            return list;
+        }
+
+        /// <summary>CLIENT: open the door the host has open. False while it is not here yet or its room is switched off.</summary>
+        public static bool TryApplyCatchUp(Vector3 key)
+        {
+            if (!Enabled || _opened == null || !ResolveMembers()) return true;
+            OpenableDoor? target = null;
+            float bestSqr = MatchEpsilon * MatchEpsilon;
+            foreach (var d in UnityEngine.Object.FindObjectsByType<OpenableDoor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (d == null) continue;
+                float sqr = (d.transform.position - key).sqrMagnitude;
+                if (sqr <= bestSqr) { bestSqr = sqr; target = d; }
+            }
+            if (target == null) return false;
+            if (IsOpened(target)) return true;
+            if (!target.gameObject.activeInHierarchy) return false;
+            _applyingMirror = true;
+            try { _openMethod!.Invoke(target, null); }
+            finally { _applyingMirror = false; }
+            if (LogOn) NetLogger.Info($"[KeyDoor] catch-up OPEN name={target.name} near {key:F1}");
+            return true;
+        }
+
         // ----------------------------------------------------------------- helpers
+
+        private static bool IsOpened(OpenableDoor door)
+        {
+            try { return _opened != null && _opened(door); }
+            catch { return false; }
+        }
+
+        private static AccessTools.FieldRef<OpenableDoor, bool>? ResolveOpenedField()
+        {
+            try
+            {
+                if (AccessTools.DeclaredField(typeof(OpenableDoor), "opened") != null)
+                    return AccessTools.FieldRefAccess<OpenableDoor, bool>("opened");
+            }
+            catch { }
+            return null;
+        }
 
         /// <summary>Nearest live door within <see cref="MatchEpsilon"/> of the incoming key. Doors are found live from
         /// the scene (unlike DB-1, OpenableDoor has no registry-building Activate hook), then cached.</summary>

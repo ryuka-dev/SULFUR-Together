@@ -30,6 +30,8 @@ namespace SULFURTogether.Networking.Gameplay
     {
         // Registered live openable doors → their world position (level-gen placed; the root never moves).
         private static readonly Dictionary<DoorBlocker, Vector3> _registry = new Dictionary<DoorBlocker, Vector3>();
+        // RJ-4: every door registered in this level, opened ones included (the registry drops a door once it opens).
+        private static readonly Dictionary<DoorBlocker, Vector3> _known = new Dictionary<DoorBlocker, Vector3>();
 
         // GU102-4: each registered door's own shouldCloseItself, so solo play keeps the game's behaviour.
         private static readonly Dictionary<DoorBlocker, bool> _closeItselfOriginal = new Dictionary<DoorBlocker, bool>();
@@ -73,6 +75,7 @@ namespace SULFURTogether.Networking.Gameplay
             try
             {
                 _registry[door] = door.transform.position;
+                _known[door] = door.transform.position;
                 if (_shouldCloseItself != null) _closeItselfOriginal[door] = _shouldCloseItself(door);
             }
             catch { }
@@ -167,6 +170,48 @@ namespace SULFURTogether.Networking.Gameplay
             catch (Exception ex) { NetLogger.Warn($"[ChunkDoor] mirror failed: {ex.Message}"); }
         }
 
+        // ----------------------------------------------------------------- RJ-4 arrival catch-up
+
+        /// <summary>HOST: every chunk door open in this level (they stay open in a session), for a client that arrives
+        /// later.</summary>
+        public static List<Vector3> BuildCatchUp()
+        {
+            var list = new List<Vector3>();
+            if (!Enabled || !ResolveMembers()) return list;
+            foreach (var kv in _known)
+                if (kv.Key != null && IsOpen(kv.Key)) list.Add(kv.Value);
+            return list;
+        }
+
+        /// <summary>CLIENT: open the door the host has open. False while it is not here yet or its room is switched off.</summary>
+        public static bool TryApplyCatchUp(Vector3 key)
+        {
+            if (!Enabled || !ResolveMembers()) return true;
+            DoorBlocker? target = null;
+            float bestSqr = MatchEpsilon * MatchEpsilon;
+            foreach (var kv in _known)
+            {
+                if (kv.Key == null) continue;
+                float sqr = (kv.Value - key).sqrMagnitude;
+                if (sqr <= bestSqr) { bestSqr = sqr; target = kv.Key; }
+            }
+            if (target == null) return false;
+            if (IsOpen(target)) { _registry.Remove(target); return true; }
+            if (!target.gameObject.activeInHierarchy) return false;
+            _registry.Remove(target);
+            _applyingMirror = true;
+            try { _onFinishedHolding!.Invoke(target, null); }
+            finally { _applyingMirror = false; }
+            if (LogOn) NetLogger.Info($"[ChunkDoor] catch-up OPEN name={target.name} near {key:F1}");
+            return true;
+        }
+
+        private static bool IsOpen(DoorBlocker door)
+        {
+            try { return _isHoldingFinished?.GetValue(door) is bool done && done; }
+            catch { return false; }
+        }
+
         // ----------------------------------------------------------------- helpers
 
         /// <summary>Nearest live registered door within <see cref="MatchEpsilon"/> of the incoming key.</summary>
@@ -207,6 +252,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void Clear()
         {
             _registry.Clear();
+            _known.Clear();
             _closeItselfOriginal.Clear();
         }
     }
