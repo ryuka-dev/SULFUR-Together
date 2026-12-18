@@ -376,7 +376,7 @@ namespace SULFURTogether.Networking.Gameplay
         // Weapon-prefab sounds, resolved once per (slot, weapon ItemId). Caliber and effect sounds need no cache: the
         // game's own GetAsset is an array index. An id from the wire that is out of range throws there and is caught
         // per entry.
-        private static readonly Dictionary<long, SoundEvent> _weaponSoundCache = new Dictionary<long, SoundEvent>();
+        private static readonly Dictionary<long, SoundEvent?> _weaponSoundCache = new Dictionary<long, SoundEvent?>();
 
         /// <summary>Plays the shot sounds of one remote trigger pull at <paramref name="at"/>. Input comes off the wire:
         /// unknown slots, ids this end cannot resolve and out-of-range parameters are skipped one by one. Returns how
@@ -456,11 +456,21 @@ namespace SULFURTogether.Networking.Gameplay
             if (_weaponSoundCache.TryGetValue(key, out var cached)) return cached;
 
             SoundEvent? ev = null;
+            bool settled = false; // the answer will not change: remember a miss too, not only a hit
             try
             {
                 ItemDatabase? db = AsyncAssetLoading.Instance != null ? AsyncAssetLoading.Instance.itemDatabase : null;
                 ItemDefinition? def = db != null ? db[new ItemId((ushort)itemId)] : null;
-                GameObject? prefab = def != null ? def.prefab : null;
+                // GU111-3: a ranged gun's prefab has lived behind an Addressables reference since game 1.1 (prefab is
+                // empty); WeaponPrefabSource asks the game for it the way the game does. While it is still loading this
+                // shot stays silent and the next one asks again.
+                GameObject? prefab = null;
+                if (def != null)
+                {
+                    var lookup = WeaponPrefabSource.TryGet(def, out prefab);
+                    settled = lookup != WeaponPrefabSource.Lookup.Pending;
+                }
+                else settled = db != null; // an id the loaded database does not know
                 Weapon? weapon = prefab != null ? prefab.GetComponentInChildren<Weapon>(true) : null;
                 if (weapon != null)
                 {
@@ -479,10 +489,11 @@ namespace SULFURTogether.Networking.Gameplay
                     }
                 }
             }
-            catch { ev = null; }
+            catch { ev = null; settled = false; }
 
-            // Only cache a hit: the item database may not be loaded yet on the first shot after a level load.
-            if (ev != null) _weaponSoundCache[key] = ev;
+            // A hit is kept; a miss only once the prefab lookup has settled (the item database or the prefab may still
+            // be loading on the first shot after a level load).
+            if (ev != null || settled) _weaponSoundCache[key] = ev;
             return ev;
         }
     }

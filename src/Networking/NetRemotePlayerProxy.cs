@@ -275,12 +275,14 @@ namespace SULFURTogether.Networking
             _heldWeaponSig = signature ?? "none";
         }
 
-        public void ClearHeldWeapon()
+        /// <summary>Remove the weapon model. <paramref name="signature"/> is recorded as what the hands now show: the
+        /// default for "holds nothing", or the wanted weapon's signature when that weapon has no model here.</summary>
+        public void ClearHeldWeapon(string signature = "none")
         {
             if (_weaponModel != null)
                 Object.Destroy(_weaponModel);
             _weaponModel = null;
-            _heldWeaponSig = "none";
+            _heldWeaponSig = signature ?? "none";
         }
 
         private void EnsureWeaponHolder()

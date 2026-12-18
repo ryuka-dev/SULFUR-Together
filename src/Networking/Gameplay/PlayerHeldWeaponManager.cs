@@ -142,19 +142,31 @@ namespace SULFURTogether.Networking.Gameplay
                     return;
                 }
 
-                GameObject model = BuildWeaponModel(spec);
+                GameObject? model = BuildWeaponModel(spec, out bool unavailable);
                 if (model != null)
                 {
                     proxy.UpdateHeldWeapon(model, desiredSig);
                     if (Plugin.Cfg.LogRemoteWeaponModel.Value)
                         NetLogger.Info($"[HeldWeapon] built model peer={peerId} weaponId={spec.WeaponItemId} attachments={spec.AttachmentItemIds.Length}");
                 }
+                else if (unavailable)
+                {
+                    // GU111-3: no model exists for this weapon here. Show empty hands rather than the previous weapon,
+                    // and record the signature so this is not retried every frame. While the model is still loading,
+                    // neither happens: the previous model stays until the new one is ready.
+                    proxy.ClearHeldWeapon(desiredSig);
+                    if (Plugin.Cfg.LogRemoteWeaponModel.Value)
+                        NetLogger.Info($"[HeldWeapon] no model for peer={peerId} weaponId={spec.WeaponItemId}: hands left empty");
+                }
             });
         }
 
-        /// <summary>Build a visual-only weapon model (gameplay stripped) with the matching attachment visuals shown.</summary>
-        private static GameObject BuildWeaponModel(NetPlayerHeldWeapon spec)
+        /// <summary>Build a visual-only weapon model (gameplay stripped) with the matching attachment visuals shown.
+        /// Null with <paramref name="unavailable"/> false: not possible yet (database or model still loading), try again
+        /// later. Null with it true: this weapon has no model here.</summary>
+        private static GameObject? BuildWeaponModel(NetPlayerHeldWeapon spec, out bool unavailable)
         {
+            unavailable = false;
             try
             {
                 AsyncAssetLoading assets = AsyncAssetLoading.Instance;
@@ -162,10 +174,17 @@ namespace SULFURTogether.Networking.Gameplay
                 if (db == null) return null;
 
                 ItemDefinition def = db[new ItemId(spec.WeaponItemId)];
-                if (def == null) return null;
+                if (def == null) { unavailable = true; return null; }
 
-                GameObject src = def.showcasePrefab != null ? def.showcasePrefab : def.prefab;
-                if (src == null) return null;
+                // GU111-3: a ranged gun's prefab has lived behind an Addressables reference since game 1.1 (prefab is
+                // empty); WeaponPrefabSource asks the game for it the way the game does.
+                GameObject? src = def.showcasePrefab;
+                if (src == null)
+                {
+                    var lookup = WeaponPrefabSource.TryGet(def, out src);
+                    if (lookup == WeaponPrefabSource.Lookup.Pending) return null;
+                    if (lookup == WeaponPrefabSource.Lookup.Unavailable || src == null) { unavailable = true; return null; }
+                }
 
                 // Instantiate under an INACTIVE container so no Awake runs before we strip gameplay logic.
                 var container = new GameObject("HeldWeaponBuild");
