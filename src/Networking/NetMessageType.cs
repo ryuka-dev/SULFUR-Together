@@ -526,5 +526,13 @@ namespace SULFURTogether.Networking
         /// <summary>RJ-4 host→client: the lasting changes to the level's own objects (doors, gates, room doors, crypt
         /// completions, looted chests and searchables) made before the client arrived in it — see WorldStateCatchUp.</summary>
         WorldStateCatchUp       = 112,
+
+        /// <summary>GU111-9 host→clients: an enemy ambush spawner was set off, opened its door or released one of its
+        /// preloaded units (live, or as catch-up state for a late arrival) — see AmbushSyncManager.</summary>
+        HostAmbushEvent         = 113,
+
+        /// <summary>GU111-9 client→host: the client's own player set off an ambush spawner; the host checks it and sets
+        /// off its own — see AmbushSyncManager.</summary>
+        ClientAmbushTrip        = 114,
     }
 }

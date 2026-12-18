@@ -217,6 +217,8 @@ namespace SULFURTogether.Config
         // ----- Issue #5: host-authoritative one-shot TriggerSpawner (skeleton ambush) sync -----
         public Fixed<bool>         EnableTriggerSpawnSync { get; }
         public ConfigEntry<bool>   LogTriggerSpawnSync { get; }
+        // ----- GU111-9: host-authoritative enemy ambush spawners (always on; log only) -----
+        public ConfigEntry<bool>   LogAmbushSync { get; }
         // ----- PK-6: desert pike riders seeded from the level (same riders on every machine) -----
         public Fixed<bool>         EnableSeededPikeRiders { get; }
         // ----- HR-9: desert pose actions (Digga burrow/erupt, Sticka spin) shown on clients -----
@@ -866,6 +868,8 @@ namespace SULFURTogether.Config
             DeferHostFollowWhileGenerating = new Fixed<bool>(true); // JF-1 no host follow mid-generation — always on.
             LogTriggerSpawnSync = cfg.Bind("NetworkEnemy", "LogTriggerSpawnSync", false,
                 "Log host-authoritative one-shot TriggerSpawner (skeleton ambush) sync (Issue #5). Diagnostic only; sync is always on.");
+            LogAmbushSync = cfg.Bind("NetworkEnemy", "LogAmbushSync", true,
+                "GU111-9: log ambush spawner sync (client trips, host acceptance, releases, client switch-on). Diagnostic only; sync is always on.");
             LogRuntimeSpawnSync = cfg.Bind("NetworkEnemy", "LogRuntimeSpawnSync", true,
                 "Phase 5.5-RT1: verbose log for runtime spawn sync (broadcast / mirror / bind).");
 

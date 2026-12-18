@@ -952,6 +952,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static void ClearLevelScoped(string source)
         {
             EnemyVisualStateSync.ClearLevel(); // HR-8
+            AmbushSyncManager.ClearLevel();    // GU111-9
             if (!IsEnabled()) return;
 
             int count = EntitiesByLocalId.Count;
@@ -2482,11 +2483,12 @@ namespace SULFURTogether.Networking.Gameplay
             Plugin.Log.Info($"[GameplayProbe] Summary traderExcluded={_traderExcludedFromEnemySync} nonCombatExcluded={_nonCombatExcludedFromEnemySync} deathClaimRejectedNonCombat={_deathClaimRejectedNonCombat} combatProbeRejectedNonCombat={_combatProbeRejectedNonCombat}");
             Plugin.Log.Info($"[GameplayProbe] Summary rootReplayAttempts={_clientRootReplayAttempts} rootReplays={_clientCombatRootReplays} rootReplaySkippedDup={_clientRootReplaySkippedDuplicate} rootReplaySkippedInactive={_clientRootReplaySkippedInactive} rootReplayUnsupported={_clientRootReplayUnsupported} rootReplayFailed={_clientRootReplayFailed} childAfterRoot={_clientAuthorizedChildAfterRoot} childBlockedBeforeRoot={_clientChildBlockedBeforeRootReplay}");
             Plugin.Log.Info($"[GameplayProbe] Summary typeMismatch={_entityTypeMismatchRejected} deathTypeMismatch={_deathMirrorRejectedTypeMismatch} stateTypeMismatch={_stateApplyRejectedTypeMismatch}");
-            // ST-3-CORPSE: puppet releases caused by a host death, and how many of those deliberately left the corpse
-            // inert instead of handing it back to local AI/navmesh/RVO/rigidbody. These two should track each other —
-            // every host-death release is a corpse. (Both were write-only counters until this line existed.)
-            Plugin.Log.Info($"[GameplayProbe] Summary releasedOnHostDeath={_releasedPuppetsOnHostDeath} corpseReleasesKeptInert={_corpseReleasesKeptInert}");
+            // ST-3-CORPSE: puppet releases caused by a host death, and how many releases deliberately left the unit
+            // inert instead of handing it back to local AI/navmesh/RVO/rigidbody. Every host-death release is a corpse,
+            // so keptInert should track releasedOnHostDeath + held (GU111-9: live ambush copies kept held).
+            Plugin.Log.Info($"[GameplayProbe] Summary releasedOnHostDeath={_releasedPuppetsOnHostDeath} keptInert={_releasesKeptInert} held={_heldReleases}");
             Plugin.Log.Info($"[GameplayProbe] CorpseGib {CorpseGibSyncManager.FormatSummary()}");
+            Plugin.Log.Info($"[GameplayProbe] Ambush {AmbushSyncManager.FormatSummary()}");   // GU111-9
 
             // ST-1/ST-2 enemy status effect authority. clientForwarded=0 while a client is landing enchantment procs is
             // the signature of a broken ApplyHitModifiers hook; clientEdgesDropped rising means unbound puppets.
@@ -5250,7 +5252,12 @@ namespace SULFURTogether.Networking.Gameplay
             record.Npc = npc;
             // HR-8: visual states that arrived before this puppet was bound.
             if (ClientLocalKeyToHostSpawnIndex.TryGetValue(key, out int visualIdx))
+            {
                 EnemyVisualStateSync.OnClientPuppetBound(visualIdx, npc);
+                AmbushSyncManager.OnClientPuppetBound(visualIdx, npc); // GU111-9: an ambusher the host released
+                // The ambush hook may rebind the host unit to another copy and release this record.
+                if (!ActiveEnemyPuppets.TryGetValue(key, out var stillThis) || !ReferenceEquals(stillThis, record)) return;
+            }
             int newNpcId = ObjectIdentity(npc);
             if (record.NpcId != 0 && record.NpcId != newNpcId)
                 ActiveEnemyPuppetsByNpcId.Remove(record.NpcId);
@@ -6761,6 +6768,12 @@ namespace SULFURTogether.Networking.Gameplay
                         NetLogger.Info($"[EnemyPuppet] Stale-release suppressed (host-bound) idx={pair.Value.Snapshot.SpawnIndex} actor={pair.Value.Snapshot.ActorName} stale={staleAge:F2}s {recvTag} — timer reset");
                     }
                 }
+                else if (AmbushSyncManager.IsHeldBackBySpawner(pair.Value.Npc))
+                {
+                    // GU111-9: an ambusher its spawner still holds back gets its AI from that spawner only.
+                    _heldReleases++;
+                    ReleaseEnemyPuppet(pair.Key, $"stale for {now - pair.Value.LastSeenAt:F2}s (unbound, held back by its spawner)", resumeLocalControl: false);
+                }
                 else
                     ReleaseEnemyPuppet(pair.Key, $"stale for {now - pair.Value.LastSeenAt:F2}s (unbound)");
             }
@@ -6852,7 +6865,8 @@ namespace SULFURTogether.Networking.Gameplay
         // Phase 5.7-SC3: on a confirmed host death, release the bound client puppet and drop its binding so it can't
         // linger as a stale "host-bound" zombie. Called after Die() is applied. _releasedPuppetsOnHostDeath counts it.
         private static int _releasedPuppetsOnHostDeath;
-        private static int _corpseReleasesKeptInert;   // ST-3-CORPSE: releases that deliberately did NOT resume local control
+        private static int _releasesKeptInert;   // ST-3-CORPSE: releases that deliberately did NOT resume local control
+        private static int _heldReleases;        // GU111-9: of those, the ones of a live unit held back (not a corpse)
         private static void ReleaseClientEnemyPuppetOnHostDeath(NetGameplayEntitySnapshot snapshot, int hostIdx, string reason)
         {
             try
@@ -6891,8 +6905,9 @@ namespace SULFURTogether.Networking.Gameplay
         }
 
         /// <param name="resumeLocalControl">Hand the unit back to its own AI, navmesh, RVO and rigidbody. True for
-        /// every release where the enemy outlives the binding; false on the host-death path, where it is a corpse and
-        /// restarting any of that overrides what <c>Die()</c> just settled.</param>
+        /// every release where the enemy outlives the binding and acts on its own; false on the host-death path, where
+        /// it is a corpse and restarting any of that overrides what <c>Die()</c> just settled, and for a live unit that
+        /// must stay held (GU111-9: an ambush copy switched off again or displaced; see ReleaseEnemyPuppetHeld).</param>
         /// <summary>
         /// CG-1a: the local body for a host spawn index, alive or dead. A live puppet resolves through its roster
         /// binding as usual; a corpse does not, because the host-death release drops that binding both ways — so this
@@ -7037,7 +7052,7 @@ namespace SULFURTogether.Networking.Gameplay
             }
             else if (!resumeLocalControl)
             {
-                _corpseReleasesKeptInert++;
+                _releasesKeptInert++;
             }
             else
             {
@@ -7960,6 +7975,85 @@ namespace SULFURTogether.Networking.Gameplay
 
             ClientHostToLocalKeyByHostSpawnIndex[hostIdx] = localKey;
             ClientLocalKeyToHostSpawnIndex[localKey] = hostIdx;
+        }
+
+        /// <summary>GU111-9 (client): bind a host unit to this exact local entity, when this end knows which one it is
+        /// better than the proximity matching (an ambusher released from a spawner is the unit at the same place in the
+        /// spawner's generated list on every end, while its unreleased siblings all stand on the same spot). Goes through
+        /// <see cref="SetClientHostBinding"/>, the single write path, so the pair stays 1:1; a sibling this displaces is
+        /// matched again by the next reconcile, which then keeps this binding (RT3-A7). Refused when the local entity is
+        /// not tracked, is dead, is of another unit type, or the host unit is already buried here.</summary>
+        internal static bool TryAssertClientHostBinding(int hostIdx, object? entity, string unitIdentifier, out bool changed, out string detail)
+        {
+            changed = false;
+            detail = "";
+            try
+            {
+                if (hostIdx <= 0 || entity == null) { detail = "no unit"; return false; }
+                if (entity is UnityEngine.Object uo && uo == null) { detail = "destroyed"; return false; }
+                if (NetConfig.GetMode() != NetMode.Client) { detail = "not a client"; return false; }
+                if (IsClientKnownDeadHostIdx(hostIdx)) { detail = "host unit already dead here"; return false; }
+                string key = LocalKeyForObject(entity);
+                if (string.IsNullOrWhiteSpace(key) || !EntitiesByLocalId.TryGetValue(key, out var snap) || snap == null)
+                {
+                    detail = "local unit not tracked";
+                    return false;
+                }
+                if (snap.IsDead) { detail = "local unit dead"; return false; }
+                string localUnit = snap.EntityId?.UnitIdentifier ?? "";
+                if (!string.IsNullOrWhiteSpace(unitIdentifier) && !string.IsNullOrWhiteSpace(localUnit)
+                    && !string.Equals(unitIdentifier, localUnit, StringComparison.Ordinal))
+                {
+                    detail = $"unit {localUnit} is not {unitIdentifier}";
+                    return false;
+                }
+                if (ClientHostToLocalKeyByHostSpawnIndex.TryGetValue(hostIdx, out var current)
+                    && string.Equals(current, key, StringComparison.Ordinal)
+                    && ClientLocalKeyToHostSpawnIndex.TryGetValue(key, out int back) && back == hostIdx)
+                {
+                    detail = "already bound";
+                    return true;
+                }
+                ClientLocalKeyToHostSpawnIndex.TryGetValue(key, out int displaced);
+                SetClientHostBinding(hostIdx, key);
+                ClientQuarantinedEntities.Remove(key);
+                // The copy that held hostIdx until now is unbound. Its puppet record would go stale and the stale loop
+                // would hand it its AI back in a few seconds, as a unit only this end has (or, switched off, a behaviour
+                // tree running on an inactive object). It stays held: a later binding takes it over as a puppet again.
+                bool heldPrevious = !string.IsNullOrEmpty(current) && !string.Equals(current, key, StringComparison.Ordinal)
+                    && !ClientLocalKeyToHostSpawnIndex.ContainsKey(current)
+                    && ReleaseEnemyPuppetHeld(current!, $"GU111-9: host#{hostIdx} bound to the ambusher released in its place");
+                changed = true;
+                detail = (displaced > 0 && displaced != hostIdx ? $"rebound from host#{displaced}" : "bound")
+                    + (heldPrevious ? "; the copy that held it stays held, unbound" : "");
+                return true;
+            }
+            catch (Exception ex) { detail = ex.Message; return false; }
+        }
+
+        /// <summary>GU111-9 (client): drop <paramref name="entity"/>'s puppet record without giving it its AI back (a copy
+        /// that must stay held, such as one switched off again). No-op when it has none.</summary>
+        internal static void ReleaseClientPuppetHeld(object? entity, string reason)
+        {
+            try
+            {
+                if (entity == null || (entity is UnityEngine.Object uo && uo == null)) return;
+                string key = LocalKeyForObject(entity);
+                if (!string.IsNullOrWhiteSpace(key)) ReleaseEnemyPuppetHeld(key, reason);
+            }
+            catch { }
+        }
+
+        /// <summary>Drop a puppet record without giving the unit its AI back, and the snapshot playback still queued
+        /// for it (which would otherwise make it a puppet again, and then let the stale loop resume it as unbound).
+        /// False when it had no record.</summary>
+        private static bool ReleaseEnemyPuppetHeld(string key, string reason)
+        {
+            PendingEnemyStateTargets.Remove(key);
+            if (!ActiveEnemyPuppets.ContainsKey(key)) return false;
+            _heldReleases++;
+            ReleaseEnemyPuppet(key, reason, resumeLocalControl: false);
+            return true;
         }
 
         private static string ComputeNetEntityId(NetGameplayEntitySnapshot snapshot, NetRunState state)

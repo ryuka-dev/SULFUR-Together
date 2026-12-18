@@ -53,6 +53,7 @@ namespace SULFURTogether.Patches
             ApplyDonutCollision(harmony);
             ApplyWaterTriggers(harmony);
             ApplyPunishTrigger(harmony);
+            ApplyGhostEnemyTargets(harmony);
             try
             {
                 var playerType = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.Units.Player");
@@ -241,6 +242,146 @@ namespace SULFURTogether.Patches
             }
             catch { return true; }
         }
+
+        // ---------------------------------------------------------------- Ghost enemies' chosen player (GH-2)
+
+        /// <summary>
+        /// The game's ghost enemies (<c>GhostHelper</c>: the Apparition, the Poltergeist, the Wraith) pick the closest
+        /// entry of <c>GameManager.Players</c>, so on the host a remote player's stand-in is a target like any player.
+        /// Three of their attacks measure the chosen player's body through <c>playerUnit.mainCollider</c>, which a
+        /// stand-in does not have (see DonutCollision), and threw every frame while it was the target (2349 times in
+        /// Together/758): <c>ApparitionHelper.TryAttack</c> (line of sight from the body's centre, then a homing ball
+        /// that homes on that centre and hits the target's collider), <c>ApparitionHelper.Anim_MoveToNewPosition</c>
+        /// (moves it next to the target where it can see the body's top) and <c>PoltergeistHelper.ThrowPosition</c>
+        /// (the thrown object aims at 0.9 of the target's capsule height).
+        /// <para>The rule, as for explosions and ring damage: an attack on a player is carried out on that player's own
+        /// end, where the client's copy of the ghost targets the client's real player. The host's ghost still chases a
+        /// stand-in, which keeps the ghost (and so the client's copy, which follows the host's) near that player, but
+        /// never attacks it: the Apparition does not fire and does not reposition (the outcome the exception had,
+        /// without it), and a hit that would make it answer with one shot ends that phase as its chase timer does; the
+        /// Poltergeist keeps holding its object instead of throwing it at an empty spot, where it could only hit the
+        /// host's side. A real player and single-player are untouched.</para>
+        /// </summary>
+        private static void ApplyGhostEnemyTargets(Harmony harmony)
+        {
+            try
+            {
+                var helperType = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.GhostHelper");
+                var chosen = helperType != null ? AccessTools.DeclaredField(helperType, "chosenPlayer") : null;
+                var throwDistance = helperType != null ? AccessTools.DeclaredField(helperType, "throwDistance") : null;
+                if (chosen == null || !typeof(Player).IsAssignableFrom(chosen.FieldType))
+                {
+                    Plugin.Log.Error("[GhostPlayer] GhostHelper.chosenPlayer not found — ghost enemies may throw every frame while a remote player is their target");
+                    return;
+                }
+                _chosenPlayer = chosen;
+                var apparition = AccessTools.TypeByName("PerfectRandom.Sulfur.Gameplay.ApparitionHelper");
+                var poltergeist = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.PoltergeistHelper");
+                if (apparition != null)
+                {
+                    _apparitionShootingOnce = AccessTools.DeclaredField(apparition, "isShootingOncePhase");
+                    _apparitionResetTarget = AccessTools.DeclaredMethod(apparition, "ResetGhostTarget", Type.EmptyTypes);
+                }
+                _throwDistance = throwDistance;
+                var missing = new List<string>();
+                int patched = 0;
+                void Patch(Type? type, string method, string? prefix, string? transpiler)
+                {
+                    var m = type != null ? AccessTools.DeclaredMethod(type, method, Type.EmptyTypes) : null;
+                    if (m == null || !helperType!.IsAssignableFrom(m.DeclaringType)) { missing.Add((type?.Name ?? "?") + "." + method); return; }
+                    harmony.Patch(m,
+                        prefix: prefix != null ? new HarmonyMethod(typeof(GhostPlayerPatches).GetMethod(prefix, BindingFlags.Static | BindingFlags.NonPublic)) : null,
+                        transpiler: transpiler != null ? new HarmonyMethod(typeof(GhostPlayerPatches).GetMethod(transpiler, BindingFlags.Static | BindingFlags.NonPublic)) : null);
+                    patched++;
+                }
+                Patch(apparition, "TryAttack", nameof(Apparition_TryAttack_Pre), null);
+                Patch(apparition, "Anim_MoveToNewPosition", nameof(GhostEnemy_SkipForStandIn_Pre), null);
+                _throwDistanceReads = 0;
+                if (throwDistance != null) Patch(poltergeist, "UpdateThrowLogic", null, nameof(Poltergeist_UpdateThrowLogic_Transpiler));
+                else missing.Add("GhostHelper.throwDistance");
+                if (_throwDistanceReads != 1) missing.Add($"PoltergeistHelper.UpdateThrowLogic throw range ({_throwDistanceReads} read(s), 1 expected)");
+                Patch(poltergeist, "ThrowPosition", nameof(Poltergeist_ThrowPosition_Pre), null);
+                if (_apparitionShootingOnce == null || _apparitionResetTarget == null) missing.Add("ApparitionHelper.isShootingOncePhase/ResetGhostTarget");
+                if (missing.Count > 0)
+                    Plugin.Log.Error($"[GhostPlayer] ghost enemy members not found: {string.Join(", ", missing)} — those may throw every frame, or attack, while a remote player is their target");
+                if (patched > 0)
+                    Plugin.Log.Info($"[GhostPlayer] patched {patched} ghost enemy method(s) (a remote player's stand-in is chased, not attacked)");
+            }
+            catch (Exception ex) { Plugin.Log.Error($"[GhostPlayer] ghost enemy patch failed: {ex.GetType().Name}: {ex.Message}"); }
+        }
+
+        private static FieldInfo? _chosenPlayer, _throwDistance, _apparitionShootingOnce;
+        private static MethodInfo? _apparitionResetTarget;
+        private static int _throwDistanceReads;
+
+        private static bool TargetsStandIn(object helper)
+        {
+            if (!RemotePlayerRegistryManager.HasGhosts || _chosenPlayer == null) return false;
+            return RemotePlayerRegistryManager.IsGhostPlayer(_chosenPlayer.GetValue(helper));
+        }
+
+        /// <summary>Skips the method while the ghost enemy's target is a stand-in.</summary>
+        private static bool GhostEnemy_SkipForStandIn_Pre(object __instance)
+        {
+            try { return !TargetsStandIn(__instance); }
+            catch { return true; }
+        }
+
+        /// <summary>No shot at a stand-in. A hit puts the Apparition in a phase that ends only with its shot, so that
+        /// phase ends here the way its chase timer ends a chase (vanilla <c>ResetGhostTarget</c>).</summary>
+        private static bool Apparition_TryAttack_Pre(object __instance)
+        {
+            try
+            {
+                if (!TargetsStandIn(__instance)) return true;
+                if (_apparitionShootingOnce != null && _apparitionResetTarget != null && _apparitionShootingOnce.GetValue(__instance) is bool once && once)
+                    _apparitionResetTarget.Invoke(__instance, null);
+                return false;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>Replaces the throw range read in <c>UpdateThrowLogic</c> (<c>distance &lt; throwDistance</c> decides the
+        /// throw) with <see cref="ThrowRangeFor"/>, which keeps the helper on the stack for it.</summary>
+        private static IEnumerable<CodeInstruction> Poltergeist_UpdateThrowLogic_Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var hook = typeof(GhostPlayerPatches).GetMethod(nameof(ThrowRangeFor), BindingFlags.Static | BindingFlags.NonPublic);
+            foreach (var ins in instructions)
+            {
+                if (_throwDistance != null && hook != null && ins.opcode == OpCodes.Ldfld && ins.operand is FieldInfo f && f == _throwDistance)
+                {
+                    _throwDistanceReads++;
+                    yield return new CodeInstruction(OpCodes.Dup).WithLabels(ins.labels).WithBlocks(ins.blocks);
+                    yield return new CodeInstruction(OpCodes.Ldfld, f);
+                    yield return new CodeInstruction(OpCodes.Call, hook);
+                    continue;
+                }
+                yield return ins;
+            }
+        }
+
+        /// <summary>The Poltergeist's throw range: none while its target is a stand-in, so it never throws at one.</summary>
+        private static float ThrowRangeFor(object helper, float range)
+        {
+            try { return TargetsStandIn(helper) ? -1f : range; }
+            catch { return range; }
+        }
+
+        /// <summary>The Poltergeist's aim point for a stand-in, for a throw already under way when its target became one:
+        /// the stand-in's feet plus 0.9 of a player's standing height.</summary>
+        private static bool Poltergeist_ThrowPosition_Pre(object __instance, ref Vector3 __result)
+        {
+            try
+            {
+                if (!TargetsStandIn(__instance) || !(_chosenPlayer!.GetValue(__instance) is Player standIn)) return true;
+                __result = standIn.transform.position + Vector3.up * (StandingPlayerHeight * 0.9f);
+                return false;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>Height of a standing player's capsule (the stand-in has none; only an aim point is taken from it).</summary>
+        private const float StandingPlayerHeight = 1.8f;
 
         private static readonly List<Player> _playersWithoutGhosts = new List<Player>();
 

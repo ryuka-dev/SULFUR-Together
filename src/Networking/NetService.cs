@@ -273,6 +273,7 @@ namespace SULFURTogether.Networking
             NetRunStatsClientCache.ResetSequence();
             Gameplay.CompanionSyncManager.ResetSession(); // CMP-2: queued companion requests belong to this session
             Gameplay.SummonSyncManager.ResetSession();    // HR-13: summon owners and request budgets belong to this session
+            Gameplay.AmbushSyncManager.ResetSession();    // GU111-9: released ambushers and pending trips belong to this session
             Vote.CoopVoteManager.Reset(); // VOTE-1: clear any in-flight vote
             CoopDevAuthority.OnSessionEnded("networking stopped"); // DEV-1: back to solo → follow local entitlement
             Gameplay.NetPlayerLifeManager.OnSessionEnded("networking stopped"); // DR-8: a downed player stands up
@@ -341,6 +342,11 @@ namespace SULFURTogether.Networking
             // CMP-2: host spawns the companions clients asked for once it and the client's stand-in are in that level.
             if (_mode == NetMode.Host)
                 TickGuard.Run("CompanionSync", Gameplay.CompanionSyncManager.Tick);
+
+            // GU111-9: client asks again for ambush trips the host has not answered, and applies the host's ambushes
+            // when it links (again).
+            if (_mode == NetMode.Client)
+                TickGuard.Run("AmbushSync.Client", Gameplay.AmbushSyncManager.TickClient);
 
             // TD-1: ship each target dummy's coalesced damage batch once its window elapses (bounds the rate under
             // high fire-rate weapons).
@@ -3179,6 +3185,7 @@ namespace SULFURTogether.Networking
                 if (pickups) SendWorldPickupCatchUp(peer, peerId, local, level);
                 if (breakables) SendBreakableCatchUp(peer, peerId, local, level);
                 if (runtimeUnits) SendRuntimeSpawnCatchUp(peer, peerId, level);
+                SendAmbushCatchUp(peer, peerId, local, level);
                 SendEndlessCatchUp(peer, peerId, level);
                 SendWorldStateCatchUp(peer, peerId, local, level);
             }
@@ -3245,6 +3252,99 @@ namespace SULFURTogether.Networking
                 NetLogger.Info($"[RuntimeSpawn] catch-up to {peerId}: {spawns.Count} live runtime unit(s) in {level}");
             }
             catch (Exception ex) { NetLogger.Warn($"[RuntimeSpawn] catch-up to {peerId} failed: {ex.Message}"); }
+        }
+
+        // GU111-9: the ambush spawners set off and the ambushers released (and still alive) before this client arrived,
+        // as the events they are, flagged as catch-up (state, no presentation).
+        private void SendAmbushCatchUp(NetPeer peer, string peerId, NetRunState local, string level)
+        {
+            try
+            {
+                var events = Gameplay.AmbushSyncManager.BuildCatchUp();
+                if (events.Count == 0) return;
+                int released = 0;
+                foreach (var evt in events)
+                {
+                    evt.ChapterName = local.ChapterName;
+                    evt.LevelIndex = local.LevelIndex;
+                    evt.HasLevelSeed = local.HasLevelSeed;
+                    evt.LevelSeed = local.HasLevelSeed ? local.LevelSeed : 0;
+                    var w = NetMessage.For(NetMessageType.HostAmbushEvent);
+                    Gameplay.NetHostAmbushEventCodec.Write(w, evt);
+                    peer.Send(w, DeliveryMethod.ReliableOrdered);
+                    if (evt.Kind == Gameplay.NetHostAmbushEvent.KindReleased) released++;
+                }
+                NetLogger.Info($"[Ambush] catch-up to {peerId}: {events.Count - released} spawner(s) set off, {released} live ambusher(s) in {level}");
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Ambush] catch-up to {peerId} failed: {ex.Message}"); }
+        }
+
+        // GU111-9: host → every client, reliable-ordered (after the roster/state traffic that binds the units).
+        internal void ReportHostAmbushEvent(Gameplay.NetHostAmbushEvent evt)
+        {
+            if (_mode != NetMode.Host || _net == null || evt == null || _clients.Count == 0) return;
+            foreach (var peer in _clients.ToArray())
+            {
+                try
+                {
+                    var w = NetMessage.For(NetMessageType.HostAmbushEvent);
+                    Gameplay.NetHostAmbushEventCodec.Write(w, evt);
+                    peer.Send(w, DeliveryMethod.ReliableOrdered);
+                }
+                catch (Exception ex) { NetLogger.Warn($"[Ambush] failed to send: {ex.Message}"); }
+            }
+        }
+
+        // GU111-9: host → one client: the answer to a trip for a spawner that is set off already.
+        internal void SendHostAmbushEventTo(string peerId, Gameplay.NetHostAmbushEvent evt)
+        {
+            if (_mode != NetMode.Host || _net == null || evt == null || string.IsNullOrEmpty(peerId)) return;
+            var peer = FindPeerById(peerId);
+            if (peer == null) return;
+            try
+            {
+                var w = NetMessage.For(NetMessageType.HostAmbushEvent);
+                Gameplay.NetHostAmbushEventCodec.Write(w, evt);
+                peer.Send(w, DeliveryMethod.ReliableOrdered);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Ambush] failed to answer {peerId}: {ex.Message}"); }
+        }
+
+        private void HandleHostAmbushEvent(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Client || peer != _hostPeer) return; // only the host decides
+            if (!Gameplay.NetHostAmbushEventCodec.TryRead(reader, out var evt))
+            {
+                NetLogger.Warn("[Ambush] malformed HostAmbushEvent packet");
+                return;
+            }
+            Gameplay.AmbushSyncManager.ClientApply(evt);
+        }
+
+        // GU111-9: client → host, an ambush spawner the client's own player set off.
+        internal void SendClientAmbushTrip(Gameplay.NetClientAmbushTrip msg)
+        {
+            if (_mode != NetMode.Client || _hostPeer == null || msg == null) return;
+            try
+            {
+                var w = NetMessage.For(NetMessageType.ClientAmbushTrip);
+                Gameplay.NetClientAmbushTripCodec.Write(w, msg);
+                _hostPeer.Send(w, DeliveryMethod.ReliableOrdered);
+            }
+            catch (Exception ex) { NetLogger.Warn($"[Ambush] failed to send a trip: {ex.Message}"); }
+        }
+
+        private void HandleClientAmbushTrip(NetPeer peer, NetDataReader reader)
+        {
+            if (_mode != NetMode.Host) return;
+            if (!Gameplay.NetClientAmbushTripCodec.TryRead(reader, out var msg))
+            {
+                NetLogger.Warn("[Ambush] malformed ClientAmbushTrip packet");
+                return;
+            }
+            // Only a peer that finished the handshake has a session id; a request from anything else is not a player's.
+            if (!_peerIds.TryGetValue(peer, out var peerId) || string.IsNullOrEmpty(peerId)) return;
+            Gameplay.AmbushSyncManager.HostHandleTrip(peerId, msg);
         }
 
         // RJ-3: Endless mode's card-spawned interactables and uncollected shared XP drops, as the messages they are; the
@@ -4951,6 +5051,12 @@ namespace SULFURTogether.Networking
                         break;
                     case NetMessageType.WorldStateCatchUp:
                         HandleWorldStateCatchUp(peer, reader);
+                        break;
+                    case NetMessageType.HostAmbushEvent:
+                        HandleHostAmbushEvent(peer, reader);
+                        break;
+                    case NetMessageType.ClientAmbushTrip:
+                        HandleClientAmbushTrip(peer, reader);
                         break;
                     case NetMessageType.EndlessCardManifest:
                         HandleEndlessCardManifest(peer, reader);

@@ -26,6 +26,7 @@ namespace SULFURTogether.Patches
             SapperMinePatches.Apply(harmony);           // SM-1 — a sapper's mines reach every end
             ThrowablePatches.Apply(harmony);
             TriggerSpawnPatches.Apply(harmony);
+            AmbushPatches.Apply(harmony);               // GU111-9 — ambush spawners are set off and released by the host
             MetalGatePatches.Apply(harmony);
             DoorBlockerPatches.Apply(harmony);
             OpenableDoorPatches.Apply(harmony);

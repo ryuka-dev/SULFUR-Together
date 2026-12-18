@@ -269,6 +269,15 @@ namespace SULFURTogether.Networking.Gameplay
             _service?.ReportHostEnemyVisualState(evt);
         }
 
+        // GU111-9 Host → clients: an ambush spawner set off / door opened / unit released.
+        public static void ReportHostAmbushEvent(NetHostAmbushEvent evt) => _service?.ReportHostAmbushEvent(evt);
+
+        // GU111-9 Host → one client: the state of a spawner the client asked about again.
+        public static void SendHostAmbushEventTo(string peerId, NetHostAmbushEvent evt) => _service?.SendHostAmbushEventTo(peerId, evt);
+
+        // GU111-9 Client → Host: the client's own player set off an ambush spawner.
+        public static void SendClientAmbushTrip(NetClientAmbushTrip msg) => _service?.SendClientAmbushTrip(msg);
+
         // #26 prototype: host → clients, the whole team mark table.
         public static void BroadcastHostTeamMarks(TeamMarks.NetHostTeamMarks msg) => _service?.BroadcastHostTeamMarks(msg);
 

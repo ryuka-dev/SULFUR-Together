@@ -70,6 +70,8 @@ namespace SULFURTogether.Networking
         //     GU111-10 (same unreleased version) appended the credited peers to the enemy death event (msg 15
         //     HostEnemyDeathEvent and msg 17 ClientEnemyDeathClaim share its codec): the clients whose summons or
         //     statuses damaged the enemy, which credit their own weapon XP for it.
+        //     GU111-9 (same unreleased version) added HostAmbushEvent (113) and ClientAmbushTrip (114): ambush spawners
+        //     are set off and released by the host only (an end on 49 would still run its own).
         public const int    ProtocolVersion  = 50;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
