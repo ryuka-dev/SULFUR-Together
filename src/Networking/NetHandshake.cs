@@ -65,7 +65,9 @@ namespace SULFURTogether.Networking
         //     RS-8 (same) appended the client's persistent player key to the HandshakeRequest.
         //     RJ-2 (same) added BreakableCatchUp (111): the destructibles broken before a client arrived in the level.
         //     RJ-4 (same) added WorldStateCatchUp (112): the doors, gates, crypt completions and looted containers.
-        public const int    ProtocolVersion  = 49;
+        // 50: GU111-11 — PlayerWeaponFire's codec is 3: the muzzle of each barrel a multi-barrel pull used (game 1.1
+        //     fires each round of an Arbiter 2 or Dakota pull from its own barrel). An end on 49 cannot read it.
+        public const int    ProtocolVersion  = 50;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main
         /// thread at first use; the handshake is written and read from the main-thread network poll.</summary>

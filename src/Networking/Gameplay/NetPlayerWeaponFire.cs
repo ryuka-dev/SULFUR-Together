@@ -30,7 +30,7 @@ namespace SULFURTogether.Networking.Gameplay
         public float SentAt   { get; set; }
 
         // ---- Barrage geometry ----
-        public Vector3 Origin   { get; set; } // BarrelTransform.position
+        public Vector3 Origin   { get; set; } // the muzzle of the pull's first projectile (FOV-corrected, as vanilla draws it)
         public Vector3 AimPoint { get; set; } // central aim point (BarrelTransform looks here before per-bullet spread)
         public int     Count    { get; set; } // number of projectiles fired this trigger pull
         public float   Speed    { get; set; } // effective per-bullet speed (template velocity magnitude)
@@ -94,6 +94,14 @@ namespace SULFURTogether.Networking.Gameplay
         public byte BeamLoop { get; set; }
         public int  BeamLoopEffect { get; set; }
 
+        /// <summary>Most entries <see cref="BarrelRuns"/> carries (a wire bound; the largest per-round barrel set in
+        /// game 1.1.1 has 3 barrels).</summary>
+        public const int MaxBarrelRuns = 7;
+
+        /// <summary>GU111-11: the muzzles a pull used after its first, in projectile order (at most
+        /// <see cref="MaxBarrelRuns"/>). Empty for a pull from one barrel.</summary>
+        public NetBarrelRun[] BarrelRuns { get; set; } = System.Array.Empty<NetBarrelRun>();
+
         public bool MatchesScene(NetRunState localState)
         {
             if (!localState.HasLevel) return false;
@@ -106,5 +114,13 @@ namespace SULFURTogether.Networking.Gameplay
             }
             return true;
         }
+    }
+
+    /// <summary>GU111-11: from projectile <see cref="FirstProjectile"/> of the pull on, the projectiles leave from
+    /// <see cref="Origin"/> (the previous run's muzzle before it; run 0 is the message's Origin).</summary>
+    internal struct NetBarrelRun
+    {
+        public ushort  FirstProjectile;
+        public Vector3 Origin;
     }
 }

@@ -6,7 +6,12 @@ namespace SULFURTogether.Networking.Gameplay
     {
         // 2: WS-SND-1 appended the shot sounds, WS-SND-2 the beam loop transition, WS-SND-3 a per-sound index (all
         //    before any release of v2).
-        private const byte Version = 2;
+        // 3: GU111-11 appended the barrel runs (the muzzles of a multi-barrel pull after its first).
+        private const byte Version = 3;
+
+        /// <summary>How far a run's muzzle may be from the pull's Origin: one gun's barrels are centimetres apart, and
+        /// the FOV correction scales that by a few times at most.</summary>
+        private const float MaxBarrelSpread = 1f;
 
         public static void Write(NetDataWriter w, NetPlayerWeaponFire m)
         {
@@ -69,6 +74,15 @@ namespace SULFURTogether.Networking.Gameplay
             }
             w.Put(m.BeamLoop);
             w.Put(m.BeamLoopEffect);
+
+            var runs = m.BarrelRuns ?? System.Array.Empty<NetBarrelRun>();
+            int nr = System.Math.Min(runs.Length, NetPlayerWeaponFire.MaxBarrelRuns);
+            w.Put((byte)nr);
+            for (int i = 0; i < nr; i++)
+            {
+                w.Put(runs[i].FirstProjectile);
+                w.Put(runs[i].Origin.x); w.Put(runs[i].Origin.y); w.Put(runs[i].Origin.z);
+            }
         }
 
         public static bool TryRead(NetDataReader r, out NetPlayerWeaponFire m)
@@ -89,6 +103,7 @@ namespace SULFURTogether.Networking.Gameplay
 
                 m.Origin   = new UnityEngine.Vector3(r.GetFloat(), r.GetFloat(), r.GetFloat());
                 m.AimPoint = new UnityEngine.Vector3(r.GetFloat(), r.GetFloat(), r.GetFloat());
+                if (!IsFinite(m.Origin) || !IsFinite(m.AimPoint)) return false;
                 m.Count    = r.GetInt();
                 m.Speed    = r.GetFloat();
                 m.Spread   = r.GetFloat();
@@ -144,6 +159,24 @@ namespace SULFURTogether.Networking.Gameplay
                 m.BeamLoop = r.GetByte();
                 if (m.BeamLoop > RemoteShotSound.BeamLoopStop) return false;
                 m.BeamLoopEffect = r.GetInt();
+
+                int nr = r.GetByte();
+                if (nr > NetPlayerWeaponFire.MaxBarrelRuns) return false;
+                if (nr > 0)
+                {
+                    var runs = new NetBarrelRun[nr];
+                    int prev = 0;
+                    for (int i = 0; i < nr; i++)
+                    {
+                        ushort first = r.GetUShort();
+                        var o = new UnityEngine.Vector3(r.GetFloat(), r.GetFloat(), r.GetFloat());
+                        if (first <= prev || first >= m.Count) return false;
+                        if (!IsFinite(o) || (o - m.Origin).sqrMagnitude > MaxBarrelSpread * MaxBarrelSpread) return false;
+                        runs[i] = new NetBarrelRun { FirstProjectile = first, Origin = o };
+                        prev = first;
+                    }
+                    m.BarrelRuns = runs;
+                }
                 return true;
             }
             catch
@@ -151,5 +184,10 @@ namespace SULFURTogether.Networking.Gameplay
                 return false;
             }
         }
+
+        private static bool IsFinite(UnityEngine.Vector3 v)
+            => !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+            && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+            && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
     }
 }

@@ -1,6 +1,4 @@
 using System;
-using System.Reflection;
-using HarmonyLib;
 using UnityEngine;
 using Unity.Mathematics;
 using PerfectRandom.Sulfur.Core;
@@ -28,34 +26,35 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static int _captureSeq;
 
-        // Weapon.iMaxAmmoPerShot is private — cached reflection so god-mode / ConsumeAmmoChance-miss shots (which fire
-        // projectiles without decrementing ammo, leaving lastConsumptionAmount == 0) still compute the real shot count.
-        private static FieldInfo _maxAmmoPerShotField;
-        private static bool _maxAmmoPerShotFieldResolved;
-
         // ----------------------------------------------------------------- capture (firing peer)
 
+        /// <summary>Is this the local player's ranged gun, in a session with weapon sync on? The gate of the capture and
+        /// of <see cref="ShotBarrelRecorder"/>, so the two cannot disagree about a pull.</summary>
+        internal static bool IsLocalPlayerGun(Weapon weapon)
+        {
+            if (!Plugin.Cfg.EnablePlayerWeaponSync.Value) return false;
+            if (!NetGameplaySyncBridge.IsSessionActive) return false; // skip all work in solo play
+            if (weapon == null) return false;
+            Unit owner = weapon.SourceUnit;
+            if (owner == null || !owner.isPlayer || !NetPlayerLifeManager.IsLocalPlayerUnit(owner)) return false;
+            WeaponSO def = weapon.weaponDefinition;
+            return def != null && !def.IsMelee;
+        }
+
         /// <summary>Weapon.Shoot postfix. <paramref name="shotSounds"/> are the sounds vanilla played during that Shoot
-        /// (WS-SND-1). One message per trigger pull, sent when it carries bullets, sounds, or both.</summary>
-        public static void CaptureLocalFire(Weapon weapon, NetShotSound[] shotSounds)
+        /// (WS-SND-1), <paramref name="barrels"/> the muzzles its projectiles left from (GU111-11). One message per trigger
+        /// pull, sent when it carries bullets, sounds, or both.</summary>
+        public static void CaptureLocalFire(Weapon weapon, NetShotSound[] shotSounds, ShotBarrels barrels)
         {
             try
             {
-                if (!Plugin.Cfg.EnablePlayerWeaponSync.Value) return;
-                if (!NetGameplaySyncBridge.IsSessionActive) return; // skip all work in solo play
-                if (weapon == null) return;
-
-                Unit owner = weapon.SourceUnit;
-                if (owner == null || !owner.isPlayer) return;
-                if (!NetPlayerLifeManager.IsLocalPlayerUnit(owner)) return;
-
+                if (!IsLocalPlayerGun(weapon)) return;
                 WeaponSO def = weapon.weaponDefinition;
-                if (def == null || def.IsMelee) return;
 
                 ItemStats stats = weapon.ItemStats;
                 if (stats == null) return;
 
-                NetPlayerWeaponFire? msg = TryBuildBarrage(weapon, stats);
+                NetPlayerWeaponFire? msg = TryBuildBarrage(weapon, stats, barrels);
                 bool hasSounds = shotSounds != null && shotSounds.Length > 0;
                 if (msg == null)
                 {
@@ -67,7 +66,7 @@ namespace SULFURTogether.Networking.Gameplay
                 NetGameplaySyncBridge.ReportLocalPlayerWeaponFire(msg);
 
                 if (Plugin.Cfg.LogPlayerWeaponSync.Value)
-                    NetLogger.Info($"[PlayerWeaponFire] capture weapon={def.name} count={msg.Count} spray={msg.IsSpray} homing={msg.Homing} raygun={msg.IsRaygun} type={(ProjectileTypes)msg.ProjectileType} cal={(CaliberTypes)msg.Caliber} speed={msg.Speed:F1} spread={msg.Spread:F3} sounds={msg.ShotSounds.Length}");
+                    NetLogger.Info($"[PlayerWeaponFire] capture weapon={def.name} count={msg.Count} dispatched={(barrels.Recorded ? barrels.Dispatched.ToString() : "?")} spray={msg.IsSpray} homing={msg.Homing} raygun={msg.IsRaygun} type={(ProjectileTypes)msg.ProjectileType} cal={(CaliberTypes)msg.Caliber} speed={msg.Speed:F1} spread={msg.Spread:F3} sounds={msg.ShotSounds.Length}{(msg.Count > 0 ? $" barrels={1 + msg.BarrelRuns.Length} origins={DescribeOrigins(msg)}" : "")}");
             }
             catch (Exception ex)
             {
@@ -113,23 +112,18 @@ namespace SULFURTogether.Networking.Gameplay
         }
 
         /// <summary>The barrage of this trigger pull, or null when it dispatched no bullets.</summary>
-        private static NetPlayerWeaponFire? TryBuildBarrage(Weapon weapon, ItemStats stats)
+        private static NetPlayerWeaponFire? TryBuildBarrage(Weapon weapon, ItemStats stats, ShotBarrels barrels)
         {
-            int projAmount = (int)stats.GetAttribute(ItemAttributes.ProjectileAmount);
-            if (projAmount <= 0) return null;
+            // Did this pull fire? The recorder counted its dispatches; without it, lastFiredProjectile below is the only
+            // sign (it keeps the previous pull's projectile, so a pull that fired nothing can resend that one).
+            if (barrels.Recorded && barrels.Dispatched <= 0) return null;
 
-            // Bullets fired this shot. Normal play: lastConsumptionAmount (= ammo consumed = num3). God mode /
-            // ConsumeAmmoChance-miss: ammo isn't decremented so lastConsumptionAmount stays 0 — fall back to
-            // min(iAmmoCurrent, iMaxAmmoPerShot), which (ammo unchanged) still equals the real num3.
-            int shots = weapon.lastConsumptionAmount;
-            if (shots <= 0) shots = ResolveShotsFromAmmo(weapon);
-            if (shots <= 0) return null; // nothing actually fired
-
-            if (stats.GetAttribute(ItemAttributes.EnchantmentRemoveBullets) > 0f) return null; // barrage produces no bullets
-
+            // The projectiles this pull fired: Weapon.Shoot sets lastAmountShotProjectiles to the exact number it
+            // dispatches (rounds × pellets, less snowman heads, 0 with EnchantmentRemoveBullets; a consumed extra round
+            // is not fired). A spray dispatches seven times that, the rest in later frames.
             bool isSpray = stats.GetAttribute(ItemAttributes.ProjectileMoveAsSpray) > 0f;
-            int count = projAmount * shots;
-            if (isSpray) count *= 7; // mirrors Weapon.Shoot's SprayProjectiles(num9 * 7)
+            int count = weapon.lastAmountShotProjectiles;
+            if (isSpray) count *= 7; // mirrors Weapon.Shoot's SprayProjectiles(num13 * 7)
             if (count <= 0) return null;
 
             EquipmentManager em = weapon.equipmentManager;
@@ -137,9 +131,11 @@ namespace SULFURTogether.Networking.Gameplay
 
             FullProjectileDescription last = em.lastFiredProjectile;
             ProjectileRay ray = last.ray;
-            if (!ray.IsValid()) return null; // last shot didn't actually dispatch a projectile
+            if (!ray.IsValid()) return null; // no projectile was ever dispatched
 
-            Vector3 origin = ToVector3(ray.barrelPosition); // == BarrelTransform.position at dispatch time
+            // The first projectile's muzzle, and the later muzzles of a multi-barrel pull (GU111-11). Without the
+            // recorder, the muzzle of the last dispatch.
+            Vector3 origin = barrels.Recorded ? barrels.First : ToVector3(ray.barrelPosition);
             Vector3 aim = weapon.AimAtPosition;
 
             float speed = math.length(ray.velocity);
@@ -187,6 +183,8 @@ namespace SULFURTogether.Networking.Gameplay
                 CreateBulletHoles = ray.createBulletHoles,
                 StickToGeometry   = ray.stickToGeometry,
                 PlayImpactSounds  = ray.playImpactSounds,
+
+                BarrelRuns = RunsWithin(barrels.Extra, count),
             };
 
             return msg;
@@ -214,16 +212,25 @@ namespace SULFURTogether.Networking.Gameplay
                 int count = Mathf.Min(m.Count, maxCount);
 
                 Vector3 origin = m.Origin;
-                Vector3 central = m.AimPoint - origin;
-                if (central.sqrMagnitude < 1e-6f) central = Vector3.forward;
-                central.Normalize();
+                Vector3 central = CentralFrom(m.AimPoint, origin);
 
                 Npc homingTarget = m.Homing ? FindHomingTarget(origin, central) : null;
                 RailgunSystem railgun = m.IsRaygun ? RailgunSystem.Instance : null;
 
+                // GU111-11: a multi-barrel pull switches muzzle at each run's first projectile; every barrel aims at the
+                // same point (vanilla turns each barrel to it before dispatching).
+                NetBarrelRun[] runs = m.BarrelRuns ?? Array.Empty<NetBarrelRun>();
+                int nextRun = 0;
+
                 int spawned = 0;
                 for (int i = 0; i < count; i++)
                 {
+                    while (nextRun < runs.Length && i >= runs[nextRun].FirstProjectile)
+                    {
+                        origin = runs[nextRun++].Origin;
+                        central = CentralFrom(m.AimPoint, origin);
+                    }
+
                     Vector3 dir = (m.Spread > 0f)
                         ? Helpers.GetRandomDirectionInCone(m.Spread, central)
                         : central;
@@ -245,7 +252,7 @@ namespace SULFURTogether.Networking.Gameplay
                 }
 
                 if (Plugin.Cfg.LogPlayerWeaponSync.Value)
-                    NetLogger.Info($"[PlayerWeaponFire] replay peer={m.PeerId} spawned={spawned}/{m.Count} type={(ProjectileTypes)m.ProjectileType} raygun={m.IsRaygun} homing={(ResolveHomingAnchor(homingTarget) != null)}");
+                    NetLogger.Info($"[PlayerWeaponFire] replay peer={m.PeerId} spawned={spawned}/{m.Count} type={(ProjectileTypes)m.ProjectileType} raygun={m.IsRaygun} homing={(ResolveHomingAnchor(homingTarget) != null)} barrels={1 + runs.Length} origins={DescribeOrigins(m)}");
             }
             catch (Exception ex)
             {
@@ -448,24 +455,34 @@ namespace SULFURTogether.Networking.Gameplay
             catch { return null; }
         }
 
-        // num3 = min(iAmmoCurrent, iMaxAmmoPerShot) — see Weapon.Shoot. Used only when lastConsumptionAmount == 0.
-        private static int ResolveShotsFromAmmo(Weapon weapon)
+        /// <summary>The runs that start inside this pull's <paramref name="count"/> projectiles (all of them, as the game
+        /// fires a pull; the codec rejects a message with any other).</summary>
+        private static NetBarrelRun[] RunsWithin(NetBarrelRun[]? runs, int count)
         {
-            try
-            {
-                if (!_maxAmmoPerShotFieldResolved)
-                {
-                    _maxAmmoPerShotFieldResolved = true;
-                    _maxAmmoPerShotField = AccessTools.Field(typeof(Weapon), "iMaxAmmoPerShot");
-                }
-                int current = weapon.iAmmoCurrent;
-                if (current <= 0) return 0;
-                if (_maxAmmoPerShotField == null) return current;
-                int maxPerShot = (int)_maxAmmoPerShotField.GetValue(weapon);
-                if (maxPerShot <= 0) return current;
-                return Mathf.Min(current, maxPerShot);
-            }
-            catch { return 0; }
+            if (runs == null || runs.Length == 0) return Array.Empty<NetBarrelRun>();
+            int n = 0;
+            while (n < runs.Length && runs[n].FirstProjectile < count) n++;
+            if (n == runs.Length) return runs;
+            var trimmed = new NetBarrelRun[n];
+            Array.Copy(runs, trimmed, n);
+            return trimmed;
+        }
+
+        private static Vector3 CentralFrom(Vector3 aimPoint, Vector3 origin)
+        {
+            Vector3 central = aimPoint - origin;
+            if (central.sqrMagnitude < 1e-6f) return Vector3.forward;
+            return central.normalized;
+        }
+
+        /// <summary>Log text only: "0@(x,y,z) 8@(x,y,z)…" for the pull's runs.</summary>
+        private static string DescribeOrigins(NetPlayerWeaponFire m)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("[0@").Append(m.Origin.ToString("F3"));
+            if (m.BarrelRuns != null)
+                foreach (var run in m.BarrelRuns) sb.Append(' ').Append(run.FirstProjectile).Append('@').Append(run.Origin.ToString("F3"));
+            return sb.Append(']').ToString();
         }
 
         private static Vector3 ToVector3(float3 v) => new Vector3(v.x, v.y, v.z);

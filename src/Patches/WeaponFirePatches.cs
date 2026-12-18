@@ -45,6 +45,7 @@ namespace SULFURTogether.Patches
                 harmony.Patch(shoot, prefix: pre, postfix: post);
                 Plugin.Log.Info("[WeaponFire] Patched Weapon.Shoot (player weapon bullet sync).");
 
+                ApplyBarrelRecorder(harmony, weaponType);
                 ApplyShotSound(harmony, weaponType);
                 ApplyBeamLoop(harmony, weaponType);
                 ApplyAnimationSounds(harmony, weaponType);
@@ -53,6 +54,34 @@ namespace SULFURTogether.Patches
             {
                 Plugin.Log.Error($"[WeaponFire] Apply failed: {ex.Message}");
             }
+        }
+
+        /// <summary>GU111-11: every dispatch of the local player's pull reports the muzzle it used
+        /// (<see cref="ShotBarrelRecorder"/>). Without it a teammate's multi-barrel pull replays from one muzzle.</summary>
+        private static void ApplyBarrelRecorder(Harmony harmony, Type weaponType)
+        {
+            try
+            {
+                var dispatch = AccessTools.Method(weaponType, "DispatchProjectile", new[] { typeof(bool) });
+                if (dispatch == null)
+                {
+                    Plugin.Log.Warn("[WeaponFire] Weapon.DispatchProjectile(bool) not found — a teammate's multi-barrel shot replays from one muzzle on this game build");
+                    return;
+                }
+                harmony.Patch(dispatch, postfix: new HarmonyMethod(typeof(WeaponFirePatches)
+                    .GetMethod(nameof(Weapon_DispatchProjectile_Post), BindingFlags.Static | BindingFlags.NonPublic)));
+                ShotBarrelRecorder.MarkSupported();
+                Plugin.Log.Info("[WeaponFire] Patched Weapon.DispatchProjectile (multi-barrel shot origins).");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Error($"[WeaponFire] DispatchProjectile patch failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private static void Weapon_DispatchProjectile_Post(Weapon __instance)
+        {
+            try { ShotBarrelRecorder.OnDispatched(__instance); } catch { }
         }
 
         private static void ApplyShotSound(Harmony harmony, Type weaponType)
@@ -172,6 +201,7 @@ namespace SULFURTogether.Patches
         private static void Weapon_Shoot_Pre(Weapon __instance)
         {
             try { RemoteShotSound.BeginWindow(__instance); } catch { }
+            try { ShotBarrelRecorder.Begin(__instance); } catch { }
         }
 
         private static void Weapon_Shoot_Post(Weapon __instance)
@@ -179,7 +209,10 @@ namespace SULFURTogether.Patches
             NetShotSound[] sounds;
             try { sounds = RemoteShotSound.EndWindow(__instance); }
             catch { sounds = Array.Empty<NetShotSound>(); }
-            PlayerWeaponFireManager.CaptureLocalFire(__instance, sounds);
+            ShotBarrels barrels;
+            try { barrels = ShotBarrelRecorder.End(__instance); }
+            catch { barrels = default; }
+            PlayerWeaponFireManager.CaptureLocalFire(__instance, sounds, barrels);
         }
 
         private static void Weapon_PlayShootSoundEvent_Pre(Weapon __instance, SoundEvent soundEvent, bool isEffectShootSound,
