@@ -160,6 +160,7 @@ namespace SULFURTogether.Patches
                         harmony.Patch(spawnCards, prefix: new HarmonyMethod(
                             typeof(EndlessSyncPatches).GetMethod(nameof(SpawnCards_Pre), BindingFlags.Static | BindingFlags.NonPublic)));
 
+                    _cardInputLocked = AccessTools.Method(fcmType, "InputLocked", Type.EmptyTypes); // game 1.1+; absent before
                     foreach (var pickName in new[] { "OnPlayerFired", "OnPlayerInteracted" })
                     {
                         var pick = AccessTools.Method(fcmType, pickName);
@@ -502,12 +503,20 @@ namespace SULFURTogether.Patches
         // resolved card is applied on both ends by the vote manager (SpinAndDismissCard). Independent mode + single-player
         // are unchanged (each player picks their own card); the 6b-2 client-replay block still applies before the vote
         // snapshot has arrived.
+        // FloatingCardManager.InputLocked (game 1.1+): the pick is ignored while the cards animate in and for a moment after.
+        private static MethodInfo? _cardInputLocked;
+
         private static bool CardPick_Pre(object __instance)
         {
             try
             {
                 if (EndlessCardVoteManager.SharedVoteActive)
                 {
+                    // GU111-6: the vote obeys the same input lock as the vanilla pick it replaces, so a trigger still held
+                    // from the fight does not cast a vote the moment the cards appear. The game's own check is called (it
+                    // also extends the lock while input keeps coming, as for the vanilla pick).
+                    if (_cardInputLocked != null && _cardInputLocked.Invoke(__instance, null) is bool locked && locked)
+                        return false;
                     EndlessCardVoteManager.OnLocalPickInput(__instance); // cast (or ignore a non-votable aim); never apply vanilla
                     return false;
                 }

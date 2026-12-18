@@ -41,8 +41,8 @@ namespace SULFURTogether.Patches
             ok += Patch(harmony, typeof(TeslacoldSpawner), "SpawnTeslacold",
                         new[] { typeof(Unit), typeof(Vector3), typeof(Vector3), typeof(float), typeof(float), typeof(float) }, prefix: nameof(SpawnTeslacold_Pre));
             ok += Patch(harmony, typeof(Teslacold), "ReceiveAttack", null, prefix: nameof(TeslaReceiveAttack_Pre));
-            ok += Patch(harmony, typeof(CryoSnakes), "Die", Type.EmptyTypes, prefix: nameof(MirrorDie_Pre));
-            ok += Patch(harmony, typeof(Teslacold), "Die", Type.EmptyTypes, prefix: nameof(MirrorDie_Pre));
+            ok += Patch(harmony, typeof(CryoSnakes), "Die", Type.EmptyTypes, prefix: nameof(MirrorDie_Pre), finalizer: nameof(MirrorDie_Fin));
+            ok += Patch(harmony, typeof(Teslacold), "Die", Type.EmptyTypes, prefix: nameof(MirrorDie_Pre), finalizer: nameof(MirrorDie_Fin));
             ok += Patch(harmony, typeof(Teslacold), "OnEnable", Type.EmptyTypes, prefix: nameof(TeslaOnEnable_Pre));
             ok += Patch(harmony, typeof(ExplosionManager), "QueueExplosion",
                         new[] { typeof(ExplosionManager.Data), typeof(Unit), typeof(PerfectRandom.Sulfur.Core.Weapons.Weapon) }, prefix: nameof(QueueExplosion_Pre));
@@ -56,7 +56,8 @@ namespace SULFURTogether.Patches
             Plugin.Log.Info($"[Summons] Patched {ok}/9 summon methods (a player's Cryo Snakes and Teslacold are the host's).");
         }
 
-        private static int Patch(Harmony harmony, Type type, string method, Type[]? args, string? prefix = null, string? postfix = null)
+        private static int Patch(Harmony harmony, Type type, string method, Type[]? args, string? prefix = null, string? postfix = null,
+                                 string? finalizer = null)
         {
             try
             {
@@ -64,7 +65,8 @@ namespace SULFURTogether.Patches
                 if (m == null) { Plugin.Log.Warn($"[Summons] {type.Name}.{method} not found — that summon stays on the end that cast it"); return 0; }
                 harmony.Patch(m,
                     prefix: prefix != null ? new HarmonyMethod(typeof(SummonOwnerPatches), prefix) : null,
-                    postfix: postfix != null ? new HarmonyMethod(typeof(SummonOwnerPatches), postfix) : null);
+                    postfix: postfix != null ? new HarmonyMethod(typeof(SummonOwnerPatches), postfix) : null,
+                    finalizer: finalizer != null ? new HarmonyMethod(typeof(SummonOwnerPatches), finalizer) : null);
                 return 1;
             }
             catch (Exception ex)
@@ -110,14 +112,32 @@ namespace SULFURTogether.Patches
             catch { }
         }
 
-        private static bool MirrorDie_Pre(Component __instance)
-            => !SummonSyncManager.IsClientMirror(__instance) || SummonSyncManager.IsDyingMirror(__instance);
+        // Depth of mirror deaths running now (Die is synchronous and queues its explosion inside).
+        private static int _mirrorDeaths;
+
+        private static bool MirrorDie_Pre(Component __instance, out bool __state)
+        {
+            __state = false;
+            if (!SummonSyncManager.IsClientMirror(__instance)) return true;
+            if (!SummonSyncManager.IsDyingMirror(__instance)) return false;
+            __state = true;
+            _mirrorDeaths++;
+            return true;
+        }
+
+        private static Exception? MirrorDie_Fin(Exception? __exception, bool __state)
+        {
+            if (__state && _mirrorDeaths > 0) _mirrorDeaths--;
+            return __exception;
+        }
 
         // Every QueueExplosion overload ends here. A mirror's death explosion shows (its effect, the ice it leaves, its
-        // sound) without damage: the host's summon did the damage with its own.
+        // sound) without damage: the host's summon did the damage with its own. GU111-5: since game 1.1 a Teslacold's
+        // explosion is owned by its shooter (on a mirror, this end's own player), no longer by the Teslacold, so the
+        // explosion is recognised by the mirror death it is queued from; a Cryo Snake's still names the snake.
         private static void QueueExplosion_Pre(ref ExplosionManager.Data data, Unit owner)
         {
-            if (SummonSyncManager.IsClientMirror(owner)) data.muteDamage = true;
+            if (_mirrorDeaths > 0 || SummonSyncManager.IsClientMirror(owner)) data.muteDamage = true;
         }
 
         // The game keeps at most electricMaxTeslasActive Teslacolds: OnEnable adds the new one and calls Die on the oldest

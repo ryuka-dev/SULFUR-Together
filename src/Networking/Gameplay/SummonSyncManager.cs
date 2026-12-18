@@ -399,9 +399,9 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>
         /// CLIENT: a mirrored summon. The game's own init runs on it with this end's player as the shooter and the values
         /// the host's was initialised with, as on the end that cast it: it plays the rise from the ground (without it the
-        /// model stays under the floor), the loop sound, takes the side the host's takes (a snake the player's; a
-        /// Teslacold keeps its own, so its arcs reach players, this end's included), and lets a Teslacold arc to its
-        /// neighbours with the host's strength. What would change the world stays the host's: the mirror dies only when
+        /// model stays under the floor), the loop sound, takes the side the host's takes (the player's; a Teslacold too
+        /// since game 1.1, which before kept its own), and lets a Teslacold arc to its neighbours with the host's
+        /// strength. What would change the world stays the host's: the mirror dies only when
         /// the host's summon is gone (<see cref="TryPlayMirrorDeath"/>), its explosion does no damage, and what its arcs
         /// or spit apply reaches this end's player only (UnitStatusPatches). A snake's spit carries no damage here: the
         /// host's snake does the damage.
@@ -425,7 +425,14 @@ namespace SULFURTogether.Networking.Gameplay
                 else
                 {
                     var tesla = unit.GetComponent<Teslacold>();
-                    if (tesla != null) tesla.InitiateTeslacold(self, damage, scale, rpm);
+                    if (tesla != null)
+                    {
+                        // Since game 1.1 a Teslacold takes its shooter's faction and arcs with it, so it cannot start
+                        // without one. With no local player there is nothing to show it for: keep the mirror off; the
+                        // host's removal then takes it away quietly (TryPlayMirrorDeath skips an inactive mirror).
+                        if (self == null) { unit.gameObject.SetActive(false); return; }
+                        tesla.InitiateTeslacold(self, damage, scale, rpm);
+                    }
                 }
                 _clientMirrored++;
             }
@@ -443,7 +450,7 @@ namespace SULFURTogether.Networking.Gameplay
             HarmonyLib.AccessTools.Method(typeof(Teslacold), "Die", Type.EmptyTypes);
 
         private static readonly System.Reflection.FieldInfo? _gibSpawned =
-            HarmonyLib.AccessTools.Field(typeof(Unit), "gibSpawned");
+            HarmonyLib.AccessTools.Field(typeof(Npc), "gibSpawned"); // declared on Npc, not Unit
 
         /// <summary>A Teslacold's own death (<c>Teslacold.Die</c>), as the game's cap on living Teslacolds calls it.</summary>
         public static void KillTeslacold(Teslacold tesla)
