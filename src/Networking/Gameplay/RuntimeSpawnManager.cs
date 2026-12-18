@@ -328,7 +328,8 @@ namespace SULFURTogether.Networking.Gameplay
                 EnsureResolved();
                 object? unitSO = ResolveUnitSO(unitIdValue);
                 if (unitSO == null) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn($"[RuntimeSpawn] boss-add mirror cannot resolve unitId={unitIdValue}"); return; }
-                MirrorSpawnAsync(unitSO, position, Quaternion.identity, hostSpawnIndex, "");
+                Boss.BossDynamicSpawnManifest.NoteMirroredAddSpawn(unitSO, position); // BAL-2: an add on this end too, from its spawn on
+                MirrorSpawnAsync(unitSO, position, Quaternion.identity, hostSpawnIndex, BossAddSource);
             }
             catch (Exception ex) { Plugin.Log.Warn($"[RuntimeSpawn] MirrorBossAdd failed: {ex.GetType().Name}: {ex.Message}"); }
         }
@@ -339,6 +340,9 @@ namespace SULFURTogether.Networking.Gameplay
 
         /// <summary>Level change: the spawns under way belong to the level that is gone.</summary>
         public static void ClearLevel() => _mirrorLoading.Clear();
+
+        // The source a boss add's mirror is spawned under (RT3); the host sends none, so it never matches a host message.
+        private const string BossAddSource = "BossAdd";
 
         private static async void MirrorSpawnAsync(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source = "", NetRuntimeSpawn? msg = null, object? loadingToken = null)
         {
@@ -355,13 +359,13 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static async Task MirrorSpawnCore(object unitSO, Vector3 position, Quaternion rot, int hostSpawnIndex, string source, NetRuntimeSpawn? msg)
         {
+            object? unit = null;
             try
             {
                 if (_spawnUnitAsync == null) { RuntimeSpawnMirrorFailed++; return; }
                 object? mono = ResolveGameManager();
                 if (mono == null) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn("[RuntimeSpawn] client mirror: no GameManager"); return; }
                 var taskObj = _spawnUnitAsync.Invoke(unitSO, new object[] { mono, position, rot });
-                object? unit = null;
                 if (taskObj is Task task)
                 {
                     await task;
@@ -407,6 +411,12 @@ namespace SULFURTogether.Networking.Gameplay
                     EndlessSyncManager.NoteEndlessWavePuppet(unit);
             }
             catch (Exception ex) { RuntimeSpawnMirrorFailed++; Plugin.Log.Warn($"[RuntimeSpawn] MirrorSpawnAsync failed: {ex.GetType().Name}: {ex.Message}"); }
+            finally
+            {
+                // BAL-2: a boss add's mirror that spawned no unit (any early return, a failed load, an exception) drops its mark.
+                if (unit == null && string.Equals(source, BossAddSource, StringComparison.Ordinal))
+                    Boss.BossDynamicSpawnManifest.ForgetMirroredAddSpawn(unitSO, position);
+            }
         }
 
         private static MethodInfo? _applyForcedCharmed;   // Unit/Npc.ApplyForcedCharmed(Unit) — sets the charmed heart symbol + faction

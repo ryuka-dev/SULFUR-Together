@@ -25,7 +25,11 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         private static readonly object _lock = new object();
 
         // ---- owner correlation across the async SpawnUnitAsync -> SpawnUnit boundary (match by UnitSO reference) ----
-        private sealed class Pending { public object UnitSO = null!; public object Owner = null!; public float At; }
+        // Owner null: the client's mirror of a host-only add (RT3), which has no local boss to attribute it to. A mirror
+        // spawns at exactly the host's position (SpawnUnitAsync passes it through), so it is claimed by that position
+        // too: another spawn of the same UnitSO at the same time must not take its mark, nor it a boss's.
+        private sealed class Pending { public object UnitSO = null!; public object? Owner; public Vector3 MirrorPos; public float At; }
+        private const float MirrorPosTolerance = 0.01f;
         private static readonly List<Pending> _pending = new List<Pending>();
         private const float PendingTtlSeconds = 8f;
 
@@ -34,6 +38,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         private sealed class HostEntry { public NetBossDynamicSpawn Msg = null!; public bool BoundLocal; public int BoundLocalInstanceId; public float ReceivedAt; public bool HostOnlyResolved; }
 
         private static readonly Dictionary<string, List<LocalAdd>> _localBySlot = new Dictionary<string, List<LocalAdd>>();   // local spawns (both ends)
+        private static readonly HashSet<int> _mirroredAdds = new HashSet<int>();                                              // client: RT3 mirrors of host-only adds
         private static readonly Dictionary<string, int> _localSeqCounter = new Dictionary<string, int>();                      // per-slot local counter
         private static readonly Dictionary<string, int> _hostSeqCounter = new Dictionary<string, int>();                       // per-slot host counter (host side)
         private static readonly Dictionary<string, HostEntry> _hostEntries = new Dictionary<string, HostEntry>();             // key = slot|hostSeq (client side)
@@ -67,6 +72,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             {
                 _pending.Clear();
                 _localBySlot.Clear();
+                _mirroredAdds.Clear();
                 _localSeqCounter.Clear();
                 _hostSeqCounter.Clear();
                 _hostEntries.Clear();
@@ -100,6 +106,53 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             catch { }
         }
 
+        /// <summary>CLIENT: a host-only add is about to be mirrored from <paramref name="unitSO"/> (RT3). It is a boss add
+        /// as much as one this end's boss spawned: anything that treats adds apart (the co-op health factor) must see it
+        /// as one from inside its own spawn on, as it does on the host.</summary>
+        public static void NoteMirroredAddSpawn(object unitSO, Vector3 position)
+        {
+            try
+            {
+                if (!Enabled || unitSO == null) return;
+                lock (_lock)
+                {
+                    float now = Time.realtimeSinceStartup;
+                    _pending.RemoveAll(p => now - p.At > PendingTtlSeconds);
+                    _pending.Add(new Pending { UnitSO = unitSO, Owner = null, MirrorPos = position, At = now });
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>CLIENT: the mirror announced with <see cref="NoteMirroredAddSpawn"/> produced no unit; drop its mark. Only
+        /// then: a spawn that happened claimed one mark already, and identical marks (two adds at one point) are interchangeable.</summary>
+        public static void ForgetMirroredAddSpawn(object unitSO, Vector3 position)
+        {
+            try
+            {
+                if (unitSO == null) return;
+                lock (_lock) { int i = FindPending(unitSO, position, mirror: true); if (i >= 0) _pending.RemoveAt(i); }
+            }
+            catch { }
+        }
+
+        private static bool IsMirrorPos(Pending p, Vector3 position) => (p.MirrorPos - position).sqrMagnitude <= MirrorPosTolerance * MirrorPosTolerance;
+
+        // The pending entry a spawn of unitSO at position belongs to: a mirror's entry at that very position first, then
+        // (unless only a mirror's is wanted) the first boss's entry. A mirror's entry elsewhere is never taken.
+        private static int FindPending(object unitSO, Vector3 position, bool mirror)
+        {
+            int boss = -1;
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                var p = _pending[i];
+                if (!ReferenceEquals(p.UnitSO, unitSO)) continue;
+                if (p.Owner == null) { if (IsMirrorPos(p, position)) return i; }
+                else if (boss < 0 && !mirror) boss = i;
+            }
+            return boss;
+        }
+
         /// <summary>Postfix on static UnitSO.SpawnUnit: claim the matching pending owner (by UnitSO reference) and
         /// record/attribute the freshly-spawned add.</summary>
         public static void OnUnitSpawned(object unitSO, object spawnedUnit, Vector3 position)
@@ -108,12 +161,13 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             {
                 if (!Enabled || unitSO == null || spawnedUnit == null) return;
                 object? owner = null;
+                bool claimed = false;
                 lock (_lock)
                 {
-                    for (int i = 0; i < _pending.Count; i++)
-                    {
-                        if (ReferenceEquals(_pending[i].UnitSO, unitSO)) { owner = _pending[i].Owner; _pending.RemoveAt(i); break; }
-                    }
+                    int i = FindPending(unitSO, position, mirror: false);
+                    if (i >= 0) { owner = _pending[i].Owner; claimed = true; _pending.RemoveAt(i); }
+                    // A mirror is bound by RuntimeSpawnManager, not here: only remember that it is an add.
+                    if (claimed && owner == null) { _mirroredAdds.Add(BossReflect.InstanceId(spawnedUnit)); return; }
                 }
                 if (owner == null) return; // not a boss-owned spawn
                 RecordSpawn(owner, spawnedUnit, position);
@@ -189,8 +243,10 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         {
             if (unit == null) return false;
             int id = BossReflect.InstanceId(unit);
+            if (id == 0) return false;
             lock (_lock)
             {
+                if (_mirroredAdds.Contains(id)) return true;
                 foreach (var list in _localBySlot.Values)
                     foreach (var a in list) if (a.InstanceId == id) return true;
             }
@@ -206,8 +262,9 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             float now = Time.realtimeSinceStartup;
             lock (_lock)
             {
+                Vector3 pos = ((Component)unit).transform.position;
                 foreach (var p in _pending)
-                    if (ReferenceEquals(p.UnitSO, so) && now - p.At <= PendingTtlSeconds) return true;
+                    if (ReferenceEquals(p.UnitSO, so) && now - p.At <= PendingTtlSeconds && (p.Owner != null || IsMirrorPos(p, pos))) return true;
             }
             return false;
         }
