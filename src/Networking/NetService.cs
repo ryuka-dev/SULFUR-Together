@@ -239,6 +239,7 @@ namespace SULFURTogether.Networking
             Gameplay.Boss.NetBossEncounterManager.Reset();
             Gameplay.Boss.BossDynamicSpawnManifest.Reset();
             Gameplay.TeamMarks.TeamMarkManager.Reset();
+            NetGameplayProbeManager.DropDeferredHostLevelData(); // LA-1
             _clientConnectInProgress = false;
             _nextClientReconnectTime = 0f;
             _clientReconnectAttempts = 0;

@@ -179,13 +179,19 @@ namespace SULFURTogether.Networking.Gameplay.Boss
         }
 
         /// <summary>CLIENT: the trigger at that address on this end's bound puppet, or null.</summary>
-        private static Component? FindTriggerOnUnit(int hostIdx, int childIdx, string unitId)
+        private static Component? FindTriggerOnUnit(int hostIdx, int childIdx, string unitId, out string why)
         {
-            if (!NetGameplayProbeManager.TryGetHostBoundRuntimeObject(hostIdx, out object? obj) || !(obj is Npc npc) || npc == null) return null;
-            if (!NetGameplayProbeManager.TryGetClientPuppetBinding(npc, out _, out string localUnitId)
-                || !string.Equals(localUnitId, unitId, StringComparison.Ordinal)) return null; // a stale index on another kind of unit
+            why = "";
+            if (!NetGameplayProbeManager.TryGetHostBoundRuntimeObject(hostIdx, out object? obj) || !(obj is Npc npc) || npc == null)
+            { why = "no live copy bound to it"; return null; }
+            if (!NetGameplayProbeManager.TryGetClientPuppetBinding(npc, out _, out string localUnitId))
+            { why = "its copy has no puppet binding"; return null; }
+            if (!string.Equals(localUnitId, unitId, StringComparison.Ordinal))
+            { why = $"its copy is {localUnitId}"; return null; } // a stale index on another kind of unit
             var triggers = npc.GetComponentsInChildren(_musicTriggerType!, true);
-            return childIdx >= 0 && childIdx < triggers.Length ? triggers[childIdx] : null;
+            if (childIdx >= 0 && childIdx < triggers.Length) return triggers[childIdx];
+            why = $"its copy has {triggers.Length} trigger(s)";
+            return null;
         }
 
         private static float ArgOf(Op op, object[] args)
@@ -248,10 +254,10 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                 {
                     if (!int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hostIdx) || hostIdx <= 0
                         || !int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int childIdx) || childIdx < 0) return;
-                    trigger = FindTriggerOnUnit(hostIdx, childIdx, parts[5]);
+                    trigger = FindTriggerOnUnit(hostIdx, childIdx, parts[5], out string why);
                     if (trigger == null)
                     {
-                        Plugin.Log.Info($"[BossMusic] client has no MusicTrigger #{childIdx} on unit #{hostIdx} ({parts[5]}) for {method.Name} #{ordinal}");
+                        Plugin.Log.Info($"[BossMusic] client has no MusicTrigger #{childIdx} on unit #{hostIdx} ({parts[5]}) for {method.Name} #{ordinal}: {why}");
                         return;
                     }
                 }

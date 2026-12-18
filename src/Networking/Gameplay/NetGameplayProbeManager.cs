@@ -307,6 +307,7 @@ namespace SULFURTogether.Networking.Gameplay
         // Phase 4.4.0-O3-B: Host roster binding — maps Host spawnIndex → local entity key (Client side only).
         private static readonly Dictionary<int, string> ClientHostToLocalKeyByHostSpawnIndex = new Dictionary<int, string>();
         private static int _clientRosterRevision = -1;
+        private static int _clientRosterPassNewSpawns;   // LA-1: _newSpawns when the last roster pass ran
         // Phase 4.4.0-O3-C: Reverse binding — maps client localKey → Host spawnIndex (de-dup detection).
         private static readonly Dictionary<string, int> ClientLocalKeyToHostSpawnIndex = new Dictionary<string, int>();
         // Phase 5.5-RT3-A6: authoritative record of RT3 runtime-spawn bindings (hostIdx → localKey). Survives the roster
@@ -499,6 +500,16 @@ namespace SULFURTogether.Networking.Gameplay
         private static int _manifestAcceptedAfterRunStateFix;
         private static int _manifestDeferredLevelMismatchAfterFix;
         private static NetLevelManifest? _deferredHostManifest;
+        private static float _deferredHostManifestAt;
+        // LA-1 (client): the host's roster and manifest describe one level, and can reach this end before it has started
+        // loading that level (the host loads faster). They wait here until this end is in that level. The level clear on
+        // the way in must not drop them; a newer one replaces them, and they lapse with the session or after this long.
+        private const float DeferredHostLevelDataTtlSeconds = 120f;
+        private static List<NetWorldEntityRecord>? _deferredHostRoster;
+        private static int _deferredHostRosterRevision;
+        private static float _deferredHostRosterAt;
+        private const float DeferredHostRosterCheckSeconds = 0.25f;
+        private static float _deferredHostRosterCheckAt;
         // Phase 5.3-H B: player exclusion.
         private static int _manifestPlayerExcluded;
         private static int _quarantinePlayerSkipped;
@@ -898,7 +909,8 @@ namespace SULFURTogether.Networking.Gameplay
             UpdateClientPendingDead();                                   e = TickStep(5,  e);
             FlushTrailingEnemyHealth();
                                                                          e = TickStep(6,  e);
-            TryProcessDeferredManifest();                                e = TickStep(7,  e);
+            TryProcessDeferredManifest();
+            TryProcessDeferredRoster();                                  e = TickStep(7,  e);
             ReleaseStaleEnemyPuppets();                                  e = TickStep(8,  e);
             PruneExpiredHostEnemyCombatActions();                        e = TickStep(9,  e);
             PruneExpiredHostEnemyAiIntents();                            e = TickStep(10, e);
@@ -1174,7 +1186,7 @@ namespace SULFURTogether.Networking.Gameplay
             _manifestDroppedStaleRun = 0;
             _manifestAcceptedAfterRunStateFix = 0;
             _manifestDeferredLevelMismatchAfterFix = 0;
-            _deferredHostManifest = null;
+            // LA-1: a deferred manifest or roster is for the level this end is going to, not the one being cleared.
             _manifestPlayerExcluded = 0;
             _quarantinePlayerSkipped = 0;
             _generationHashMatch = 0;
@@ -7942,11 +7954,13 @@ namespace SULFURTogether.Networking.Gameplay
 
         // ── Phase 5.7-RB retro-bind ledger ────────────────────────────────────
         // Park an unmatched host entry so a later local spawn of the same unit can bind it.
-        private static void RecordPendingHostBind(int hostIdx, string? unitId, string? category, bool hasPos, Vector3 pos)
+        private static void RecordPendingHostBind(int hostIdx, string? unitId, string? category, int syncCategory, bool hasPos, Vector3 pos)
         {
             if (!Plugin.Cfg.EnableRetroactiveEnemyBinding.Value) return;
             if (string.IsNullOrWhiteSpace(unitId)) return;                          // need a unitId for a safe retro-match
             if (ClientHostToLocalKeyByHostSpawnIndex.ContainsKey(hostIdx)) return;  // already bound — nothing to park
+            // LA-1: retro-bind never takes a trader or a dialog NPC; parked, one would only keep the roster rerunning.
+            if (syncCategory == SyncCatTrader || syncCategory == SyncCatInteractNpc) return;
             _pendingHostBindLedger[hostIdx] = new PendingHostBind
             {
                 HostSpawnIndex = hostIdx,
@@ -8084,15 +8098,32 @@ namespace SULFURTogether.Networking.Gameplay
             if (records == null || records.Count == 0) return;
             if (NetConfig.GetMode() != NetMode.Client) return;
 
+            // LA-1: the same gate as the manifest. Matched against a level this end has not reached, the roster would park
+            // every host unit for a late bind, and the level clear on the way in would drop them all.
+            if (!RosterMatchesLocalRun(records[0], wantReason: true, out string mismatch))
+            {
+                bool fresh = _deferredHostRoster == null || _deferredHostRosterRevision != hostRevision;
+                _deferredHostRoster = records;
+                _deferredHostRosterRevision = hostRevision;
+                _deferredHostRosterAt = Time.realtimeSinceStartup;
+                if (fresh) Plugin.Log.Info($"[WorldRoster] Client deferred host roster revision={hostRevision} count={records.Count}: {mismatch}");
+                return;
+            }
+            _deferredHostRoster = null; // this one is the newest for the level this end is in
+
             _clientRosterRecordsReceived += records.Count;
 
-            if (hostRevision == _clientRosterRevision)
+            // LA-1: the same revision runs again only while host units are still parked and this end has tracked units
+            // since that pass (the level was still spawning): there is then something new to match them with.
+            bool rerun = _pendingHostBindLedger.Count > 0 && _newSpawns != _clientRosterPassNewSpawns;
+            if (hostRevision == _clientRosterRevision && !rerun)
             {
                 if (Plugin.Cfg.EnableDebugLog.Value)
                     Plugin.Log.Info($"[WorldRoster] Client skipping duplicate roster revision={hostRevision}");
                 return;
             }
             _clientRosterRevision = hostRevision;
+            _clientRosterPassNewSpawns = _newSpawns;
 
             // Phase 5.5-RT3-A7: snapshot existing bindings BEFORE the clear so a stable hostIdx↔localKey identity can be
             // preserved across this reconcile (instead of re-matching by 5m position — which loses the binding the
@@ -8248,7 +8279,7 @@ namespace SULFURTogether.Networking.Gameplay
                     _clientRosterHostOnlyMissing++;
                     // Phase 5.7-RB: park this unmatched host enemy so a later local spawn of the same unit binds it,
                     // instead of leaving it permanently hostOnly (the recurring timing-race gap).
-                    RecordPendingHostBind(rec.SpawnIndex, rec.UnitIdentifier, rec.Category, rec.HasPosition, rec.Position);
+                    RecordPendingHostBind(rec.SpawnIndex, rec.UnitIdentifier, rec.Category, rec.SyncCategory, rec.HasPosition, rec.Position);
                     Plugin.Log.Info($"[WorldRoster] No local match for hostIdx={rec.SpawnIndex} hostUnit={rec.UnitIdentifier} hostActor={rec.ActorName} hostCat={rec.Category}");
                 }
             }
@@ -8486,6 +8517,7 @@ namespace SULFURTogether.Networking.Gameplay
         {
             if (_deferredHostManifest != null && !ReferenceEquals(_deferredHostManifest, m))
                 _manifestDroppedStaleRun++;
+            if (!ReferenceEquals(_deferredHostManifest, m)) _deferredHostManifestAt = Time.realtimeSinceStartup;
             _deferredHostManifest = m;
             if (Plugin.Cfg.LogLevelManifest.Value)
                 NetLogger.Info($"[LevelManifest] DEFER manifest (run mismatch) source={source} reason={Clean(reason)} — not reconciled");
@@ -8496,11 +8528,59 @@ namespace SULFURTogether.Networking.Gameplay
         {
             if (_deferredHostManifest == null) return;
             var m = _deferredHostManifest;
+            if (NetConfig.GetMode() != NetMode.Client || Time.realtimeSinceStartup - _deferredHostManifestAt > DeferredHostLevelDataTtlSeconds)
+            {
+                _deferredHostManifest = null;
+                _manifestDroppedStaleRun++;
+                return;
+            }
             if (!TryGateHostManifest(m, "deferred")) return;
             _deferredHostManifest = null;
             if (Plugin.Cfg.LogLevelManifest.Value)
                 NetLogger.Info("[LevelManifest] Deferred manifest now matches local run — processing");
             RunManifestDiffAndReconcile(m);
+        }
+
+        // LA-1 (client): the deferred roster, once this end is in its level.
+        private static void TryProcessDeferredRoster()
+        {
+            var records = _deferredHostRoster;
+            if (records == null) return;
+            float t = Time.realtimeSinceStartup;
+            if (t < _deferredHostRosterCheckAt) return;
+            _deferredHostRosterCheckAt = t + DeferredHostRosterCheckSeconds;
+            if (NetConfig.GetMode() != NetMode.Client || Time.realtimeSinceStartup - _deferredHostRosterAt > DeferredHostLevelDataTtlSeconds)
+            {
+                _deferredHostRoster = null;
+                Plugin.Log.Info($"[WorldRoster] Client dropped deferred host roster revision={_deferredHostRosterRevision}: never reached its level");
+                return;
+            }
+            if (!RosterMatchesLocalRun(records[0], wantReason: false, out _)) return;
+            Plugin.Log.Info($"[WorldRoster] Client deferred host roster revision={_deferredHostRosterRevision} now matches the local level: processing");
+            ProcessHostWorldRoster(records, _deferredHostRosterRevision); // clears the deferred roster
+        }
+
+        /// <summary>LA-1: the host's roster names its level in every record (chapter, level, seed); the manifest gate's
+        /// rule applies to it.
+        /// <para>The level's own units must exist here too: the seed is known from generation on, before they spawn, and a
+        /// roster matched against an empty level binds nothing (every host unit parked, nothing quarantined).</para></summary>
+        private static bool RosterMatchesLocalRun(NetWorldEntityRecord r, bool wantReason, out string mismatch)
+        {
+            mismatch = "";
+            if (!NetRunStateBridge.TryGetLocalRunState(out var run) || !run.HasLevel) { if (wantReason) mismatch = "no local level yet"; return false; }
+            if (!string.Equals(run.ChapterName ?? "", r.ChapterName ?? "", StringComparison.Ordinal) || run.LevelIndex != r.LevelIndex)
+            { if (wantReason) mismatch = $"host level {r.ChapterName}:{r.LevelIndex}, local {run.ChapterName}:{run.LevelIndex}"; return false; }
+            if (r.HasLevelSeed != run.HasLevelSeed || (r.HasLevelSeed && run.LevelSeed != r.LevelSeed))
+            { if (wantReason) mismatch = $"seed host={(r.HasLevelSeed ? r.LevelSeed.ToString() : "?")} local={(run.HasLevelSeed ? run.LevelSeed.ToString() : "?")}"; return false; }
+            if (_clientFirstLevelEntitySeenAt <= 0f) { if (wantReason) mismatch = "the local level has no units yet"; return false; }
+            return true;
+        }
+
+        /// <summary>LA-1: the session ended; host level data waiting for a level belongs to it.</summary>
+        public static void DropDeferredHostLevelData()
+        {
+            _deferredHostManifest = null;
+            _deferredHostRoster = null;
         }
 
         private static void RunManifestDiffAndReconcile(NetLevelManifest hostManifest)
@@ -8922,7 +9002,7 @@ namespace SULFURTogether.Networking.Gameplay
                     _manifestHostEnemyBindFailedNoCandidate++;
                     hostOnly++;
                     // Phase 5.7-RB ("v2"): park it so a later local spawn binds it, instead of "record only, no spawn".
-                    RecordPendingHostBind(hu.SpawnIndex, hu.UnitIdentifier, hu.Category, hu.HasPosition, hu.Position);
+                    RecordPendingHostBind(hu.SpawnIndex, hu.UnitIdentifier, hu.Category, hu.SyncCategory, hu.HasPosition, hu.Position);
                     if (Plugin.Cfg.LogLevelManifestDiff.Value)
                         NetLogger.Info($"[LevelManifest] hostOnly enemy unit={hu.UnitIdentifier}{ModTag(hu)}{PosTag(hu)} — no local candidate (parked for retro-bind)");
                     continue;
