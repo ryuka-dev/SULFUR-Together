@@ -38,9 +38,7 @@ namespace SULFURTogether.Networking.Gameplay
         public static int HostRequestsUnmatched;
 
         // cached reflection (defensive — the trigger types live behind the game boundary)
-        private static FieldInfo? _unitToSpawnField;   // TriggerSpawner.unitToSpawn
-        private static FieldInfo? _unitIdField;        // UnitSO.id
-        private static FieldInfo? _unitIdValueField;   // UnitId.value
+        private static FieldInfo? _unitToSpawnField;   // TriggerSpawner.unitToSpawn: UnitSO up to game 1.0, UnitId since 1.1
 
         public static void Clear()
         {
@@ -227,15 +225,15 @@ namespace SULFURTogether.Networking.Gameplay
         {
             try
             {
+                // GU111-4: game 1.1 turned the field from the UnitSO itself into its UnitId. Read through reflection
+                // because the declared type depends on the build; both shapes give the same id.
                 _unitToSpawnField ??= AccessTools.Field(typeof(TriggerSpawner), "unitToSpawn");
-                object? unitSO = _unitToSpawnField?.GetValue(spawner);
-                if (unitSO == null) return 0;
-                _unitIdField ??= AccessTools.Field(unitSO.GetType(), "id");
-                object? id = _unitIdField?.GetValue(unitSO);
-                if (id == null) return 0;
-                _unitIdValueField ??= AccessTools.Field(id.GetType(), "value");
-                object? val = _unitIdValueField?.GetValue(id);
-                return val != null ? Convert.ToInt32(val) : 0;
+                switch (_unitToSpawnField?.GetValue(spawner))
+                {
+                    case UnitId id: return id.value;
+                    case PerfectRandom.Sulfur.Core.Units.UnitSO so when so != null: return so.id.value;
+                    default: return 0;
+                }
             }
             catch { return 0; }
         }
