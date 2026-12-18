@@ -104,6 +104,7 @@ namespace SULFURTogether.Networking.Gameplay
                 Unit? unit = gm != null ? gm.PlayerUnit : null;
                 if (im == null || player == null || unit == null) return false;
 
+                // Where the game drops an item thrown out of the backpack (InventoryItem's drop uses the default reach).
                 Vector3 position = player.GeometryHitDirectionLooking() + Vector3.up * 0.1f;
                 // SpawnPickup falls back to the closest room and throws after the pickup is already out if there is
                 // none (it adds the pickup to that room's LOD list); settle the room first so that cannot happen.

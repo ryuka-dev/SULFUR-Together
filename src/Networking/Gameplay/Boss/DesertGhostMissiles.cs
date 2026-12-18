@@ -133,7 +133,10 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                         }
                         if (!vfx.TryReservePersistentEffect(VFX_Persistent.RPG_DesertClaus, out g.VfxId)) { Release(i, vfx, explode: false); continue; }
                         g.Launched = true;
-                        vfx.StartPersistentEffect(VFX_Persistent.RPG_DesertClaus, g.Position, Vector3.down, 1f, g.VfxId);
+                        // Same arguments as DesertMissileBase's own launch: lifetime 0 keeps the effect's authored
+                        // lifetime (the fall ends it, not a timer) and the missile mesh stays visible.
+                        vfx.StartPersistentEffect(VFX_Persistent.RPG_DesertClaus, g.Position, Vector3.down, 1f, g.VfxId,
+                            lifetime: 0f, hideMesh: false);
                         PlaySound(g.Base, "missileSingleChargeSound", g.Marker.localPosition);
                         continue;
                     }
