@@ -71,6 +71,24 @@ namespace SULFURTogether.Networking.Gameplay
             set => Flags = (byte)(value ? (Flags | FlagRemoved) : (Flags & ~FlagRemoved));
         }
 
+        /// <summary>GU111-10: the clients (session peer ids) whose summons or statuses damaged the unit on the host —
+        /// the damage the host's game dealt on their behalf, which does not credit the host. A named client distributes
+        /// the kill's weapon XP on its own copy. Empty on a removal; the host clears it on a received client claim.</summary>
+        public string[] CreditPeerIds { get; set; } = System.Array.Empty<string>();
+
+        /// <summary>Bounds of <see cref="CreditPeerIds"/> on the wire.</summary>
+        public const int MaxCreditPeers = 16;
+        public const int MaxCreditPeerIdLength = 64;
+
+        /// <summary>Whether <see cref="CreditPeerIds"/> names <paramref name="peerId"/> (ordinal).</summary>
+        public bool NamesPeer(string? peerId)
+        {
+            if (string.IsNullOrEmpty(peerId) || CreditPeerIds == null) return false;
+            for (int i = 0; i < CreditPeerIds.Length; i++)
+                if (string.Equals(CreditPeerIds[i], peerId, System.StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         public string SceneKey => $"{ChapterName}:{LevelIndex}";
         public string SeedText => HasLevelSeed ? LevelSeed.ToString() : "?";
         public string PositionText => HasPosition ? $"({Position.x:F2},{Position.y:F2},{Position.z:F2})" : "(?)";
@@ -86,7 +104,7 @@ namespace SULFURTogether.Networking.Gameplay
 
         public string ToCompactString()
         {
-            return $"event={EventId} src={SourcePeerId} seq={Sequence} idx={SpawnIndex} candidate={CandidateKey} category={Category} actor={ActorName} pos={PositionText} scene={SceneKey} seed={SeedText} damageCount={DamageCount} source={Source}{(FrozenSolid ? " frozenSolid=True" : "")}{(Removed ? " removed=True" : "")}";
+            return $"event={EventId} src={SourcePeerId} seq={Sequence} idx={SpawnIndex} candidate={CandidateKey} category={Category} actor={ActorName} pos={PositionText} scene={SceneKey} seed={SeedText} damageCount={DamageCount} source={Source}{(FrozenSolid ? " frozenSolid=True" : "")}{(Removed ? " removed=True" : "")}{(CreditPeerIds != null && CreditPeerIds.Length > 0 ? " credits=[" + string.Join(",", CreditPeerIds) + "]" : "")}";
         }
     }
 }

@@ -67,6 +67,9 @@ namespace SULFURTogether.Networking
         //     RJ-4 (same) added WorldStateCatchUp (112): the doors, gates, crypt completions and looted containers.
         // 50: GU111-11 — PlayerWeaponFire's codec is 3: the muzzle of each barrel a multi-barrel pull used (game 1.1
         //     fires each round of an Arbiter 2 or Dakota pull from its own barrel). An end on 49 cannot read it.
+        //     GU111-10 (same unreleased version) appended the credited peers to the enemy death event (msg 15
+        //     HostEnemyDeathEvent and msg 17 ClientEnemyDeathClaim share its codec): the clients whose summons or
+        //     statuses damaged the enemy, which credit their own weapon XP for it.
         public const int    ProtocolVersion  = 50;
 
         /// <summary>The game build this process runs (Unity's Application.version, e.g. "1.0.2"). Read once on the main

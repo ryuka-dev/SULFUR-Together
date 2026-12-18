@@ -46,6 +46,18 @@ namespace SULFURTogether.Networking.Gameplay
         /// targeting, whose enemies use overridetargets instead of the hostilesInLOS scan — can add them as targets).</summary>
         internal static readonly Dictionary<string, object> GhostUnitsByPeer = new Dictionary<string, object>();
 
+        /// <summary>HOST: whose stand-in <paramref name="unit"/> is. Matched by reference, so a stand-in that was destroyed
+        /// but is still registered is recognised. False for anything that is not a registered stand-in.</summary>
+        internal static bool TryGetPeerOfStandIn(object? unit, out string peerId)
+        {
+            peerId = "";
+            if (ReferenceEquals(unit, null)) return false;
+            lock (GhostUnitsByPeer)
+                foreach (var kv in GhostUnitsByPeer)
+                    if (ReferenceEquals(kv.Value, unit)) { peerId = kv.Key; return true; }
+            return false;
+        }
+
         /// <summary>HOST: the ghost player's <c>Player.playerIndex</c> by peer id, so the external-mod bridge can report
         /// it on <c>ExternalPeer.PlayerIndex</c>. Unique among the players registered at the same time, but not the
         /// player's position in GameManager.Players: a ghost is removed while its peer is downed or away and registered

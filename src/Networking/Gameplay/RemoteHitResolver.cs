@@ -585,12 +585,19 @@ namespace SULFURTogether.Networking.Gameplay
         }
 
         /// <summary>Npc.Die prefix: vanilla's GiveExperience (inside Die) credits the HOST's weapons when
-        /// damagedByPlayer is set. A remote peer's hit must not set it for the host — put back what it was.</summary>
+        /// damagedByPlayer is set. A remote peer's hit must not set it for the host — put back what it was.
+        /// GU111-10: the kill is credited to the peer, so the enemy's death cloud is the peer's as it would be the
+        /// player's in vanilla (<see cref="HostKillCredit.DeathCloudOwner"/>), not the enemy's own. This prefix is
+        /// registered after <c>ReverseProbePatches</c>' <c>Npc.Die</c> prefix, which builds the death event, so this
+        /// record reaches the cloud only, never <c>CreditPeerIds</c>: the client credits its own hit through
+        /// <c>DamagedByLocalPlayer</c>. If the order ever changed, kills inside a settlement that are not the peer's own
+        /// hit (Voodoo spread, a host proc) would start naming the peer.</summary>
         public static void OnNpcDie(Npc npc)
         {
             if (_depth <= 0 || npc == null) return;
             try { if (_dbpBefore.TryGetValue(npc, out bool before) && !before) npc.damagedByPlayer = false; }
             catch { }
+            HostKillCredit.Record(npc, _peerId);
         }
 
         private static void RestoreDamagedByPlayer()

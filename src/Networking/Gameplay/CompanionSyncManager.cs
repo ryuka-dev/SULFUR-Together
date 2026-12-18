@@ -333,7 +333,7 @@ namespace SULFURTogether.Networking.Gameplay
         // a destroyed object's GetInstanceID() is 0 on this engine (it reads through the native object), and Unity's
         // Equals calls every destroyed object equal.
         private static readonly List<Unit> _hostCompanions = new List<Unit>();
-        private static readonly Dictionary<Unit, string> _peerByStandIn = new Dictionary<Unit, string>(ByReference.Instance);
+        private static readonly Dictionary<Unit, string> _peerByStandIn = new Dictionary<Unit, string>(UnitByReferenceComparer.Instance);
         private static float _nextRepointAt;
         private const float RepointInterval = 0.5f;
         private const float CharmForever = 1E+13f; // the value Player.SpawnCompanion sets
@@ -342,13 +342,6 @@ namespace SULFURTogether.Networking.Gameplay
         {
             if (_peerByStandIn.Count > 256) _peerByStandIn.Clear(); // a few per client per level; never let this grow
             _peerByStandIn[standIn] = peerId;
-        }
-
-        private sealed class ByReference : IEqualityComparer<Unit>
-        {
-            public static readonly ByReference Instance = new ByReference();
-            public bool Equals(Unit? x, Unit? y) => ReferenceEquals(x, y);
-            public int GetHashCode(Unit obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
         /// <summary>HOST: a lamp companion was spawned (RuntimeSpawnManager.OnUnitSpawned). The host's own companions are

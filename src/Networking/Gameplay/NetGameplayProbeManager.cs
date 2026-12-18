@@ -98,6 +98,8 @@ namespace SULFURTogether.Networking.Gameplay
             // Issue #4: set true when the LOCAL player's damage was routed to the host for this puppet (client hit path).
             // Consumed on death to credit local weapon XP, mirroring vanilla Npc.GiveExperience()'s damagedByPlayer gate.
             public bool DamagedByLocalPlayer { get; set; }
+            // GU111-10: this copy's kill XP was distributed (by either route); a repeated death event credits nothing.
+            public bool KillXpCredited { get; set; }
             public float LastSeenAt { get; set; }
             public float LastAppliedAt { get; set; }
             public bool? OriginalDisableVerifyPosition { get; set; }
@@ -768,6 +770,9 @@ namespace SULFURTogether.Networking.Gameplay
         private static int _suppressedContextEvents;
         private static int _deathMirrorSequence;
         private static int _hostDeathApplyDepth;
+
+        /// <summary>CLIENT: true while a host death event (or a host-matched claim) runs <c>Die</c> on a local copy.</summary>
+        public static bool IsApplyingHostDeath => _hostDeathApplyDepth > 0;
         private static int _enemyStateTargetsQueued;
         private static int _enemyStateTargetsApplied;
         private static int _enemyStateTargetsSnapped;
@@ -1119,6 +1124,7 @@ namespace SULFURTogether.Networking.Gameplay
             _clientHitCaptureFallback = 0;
             _clientLocalHitConfirmed = 0;
             RemoteHitResolver.ResetSession();
+            HostKillCredit.ResetSession();   // GU111-10: credits belong to this level's units
             ClientHitTracker.ClearLevel();
             _enemyHealthTrailingBySpawnIdx.Clear(); // keyed by spawn index, which the next level reuses
             // Phase 5.3-D two-phase death + hit flash.
@@ -1774,10 +1780,15 @@ namespace SULFURTogether.Networking.Gameplay
         /// local last-equipped weapon — the vanilla Npc.GiveExperience() credit the client otherwise misses because its
         /// local damage was suppressed and routed to the host. Consumes the per-puppet flag so a re-applied death event
         /// can never double-credit. No-op on the Host (its real Npc.Die() already credits via damagedByPlayer).
+        /// GU111-10: also when the host's death event names this end (<paramref name="namedByHost"/>): this player's
+        /// summon or status damaged the enemy on the host. One kill is one distribution either way.
         /// </summary>
+        /// <param name="localHit">Whether this player's own forwarded hits damaged it (what <c>LocalKillCredited</c>
+        /// reports); false for a kill credited only through the host's death event.</param>
         /// <returns>The experience credited, or -1 when this kill is not the local player's to credit.</returns>
-        private static int TryCreditLocalWeaponXpForKill(object? npc)
+        private static int TryCreditLocalWeaponXpForKill(object? npc, bool namedByHost, out bool localHit)
         {
+            localHit = false;
             try
             {
                 if (npc == null) return -1;
@@ -1786,9 +1797,14 @@ namespace SULFURTogether.Networking.Gameplay
                 int npcId = ObjectIdentity(npc);
                 if (npcId == 0) return -1;
                 if (!ActiveEnemyPuppetsByNpcId.TryGetValue(npcId, out var record) || record == null) return -1;
-                if (!record.DamagedByLocalPlayer) return -1;
+                localHit = record.DamagedByLocalPlayer;
+                if (record.KillXpCredited) return -1;
+                if (!localHit && !namedByHost) return -1;
 
                 record.DamagedByLocalPlayer = false; // consume: one kill credits at most once, even on death re-apply
+                record.KillXpCredited = true;        // and the host-named route cannot repeat either
+                if (!localHit && Plugin.Cfg.LogWeaponXpCredit.Value)
+                    NetLogger.Info("[WeaponXp] GU111-10 client: kill credited by the host's death event (this player's summon or status)");
                 return WeaponXpCreditManager.CreditLocalPlayerWeaponForKill(npc);
             }
             catch (Exception ex)
@@ -1905,7 +1921,9 @@ namespace SULFURTogether.Networking.Gameplay
             // is suppressed and routed to the host), so vanilla GiveExperience early-returns here. We reproduce the credit
             // on the machine that dealt the damage, reading ExperienceOnKill before Die() runs. Guarded + consumes the
             // flag so a death re-apply can never double-credit. Personal XP stays client-owned; the kill stays host-authoritative.
-            int creditedExp = TryCreditLocalWeaponXpForKill(runtimeObject);
+            // GU111-10: the host names the clients whose summons or statuses damaged it (CreditPeerIds).
+            bool namedByHost = deathEvent.NamesPeer(NetGameplaySyncBridge.LocalPeerId);
+            int creditedExp = TryCreditLocalWeaponXpForKill(runtimeObject, namedByHost, out bool localHit);
 
             // ST-3c: if the sender died frozen-solid, make that true here BEFORE Die() reads it — Die is what decides
             // whether the corpse stays a rigid statue or settles into a ragdoll. Never set for a client death claim,
@@ -1929,8 +1947,9 @@ namespace SULFURTogether.Networking.Gameplay
                 bool wasPendingDead = deathEvent.SpawnIndex >= 0 && IsClientPendingDead(deathEvent.SpawnIndex);
                 die.Invoke(runtimeObject, null);
                 // HR-2: the public LocalKillCredited event, now that the local death has run — the tracker still holds
-                // it back until this target's hits resolve.
-                if (creditedExp >= 0) ClientHitTracker.OnLocalKill(runtimeObject, creditedExp);
+                // it back until this target's hits resolve. GU111-10: not for a kill credited only through a summon or
+                // status, whose hits are the host's damage and raise no client hit events.
+                if (creditedExp >= 0 && localHit) ClientHitTracker.OnLocalKill(runtimeObject, creditedExp);
                 // CG-1b: remember which host unit this body is, while the bindings still exist — the release below
                 // drops them, and after that nothing else can answer that question for a corpse.
                 NoteClientCorpse(runtimeObject, deathEvent.SpawnIndex, deathEvent.UnitIdentifier);
@@ -2284,6 +2303,14 @@ namespace SULFURTogether.Networking.Gameplay
             {
                 evt.FrozenSolid = true;
                 FrozenSolidDiffProbe.Schedule(dyingUnit, snapshot.SpawnIndex);   // ST-3-DIFF (diagnostic)
+            }
+
+            // GU111-10: the clients whose summons or statuses damaged it, read at the death like FrozenSolid. A removal
+            // is not a kill: its credits are dropped.
+            if (snapshot.TryGetRuntimeObject(out var creditedObject) && creditedObject is PerfectRandom.Sulfur.Core.Units.Unit creditedUnit)
+            {
+                if (removed) HostKillCredit.Forget(creditedUnit);
+                else evt.CreditPeerIds = HostKillCredit.GetCredits(creditedUnit);
             }
 
             NetGameplaySyncBridge.ReportLocalEnemyDeath(evt);

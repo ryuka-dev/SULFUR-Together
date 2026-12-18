@@ -67,6 +67,10 @@ nowhere, and the hit resolves `Lost`.
 
 A client's summons (Cryo Snakes and Teslacold, which a weapon enchantment spawns where a shot lands) are spawned on the
 host, beside the client's stand-in, and fight there; their hits are the host's damage and are not reported here.
+An enemy that the client's summons or statuses damaged still gives the client the kill's weapon XP: SULFUR Together
+calls `DistributeExperience` on the client's copy when the host's death event names the client, as it does for the
+client's own hits. Such a kill raises no `LocalKillCredited` unless the client's own hits also reached the enemy, and
+gives the host's weapons nothing unless the host's own side damaged the enemy too.
 
 | Field | Type | Meaning |
 |---|---|---|

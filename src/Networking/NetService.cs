@@ -268,6 +268,7 @@ namespace SULFURTogether.Networking
             NetSessionSettings.ResetSession();
             Gameplay.ClientHitTracker.Reset();       // HR-2: every outstanding hit resolves (Lost) before the session goes
             Gameplay.RemoteHitResolver.ResetSession();
+            Gameplay.HostKillCredit.ResetSession();       // GU111-10: kill credits belong to this session's units
             Gameplay.NetRunStatsManager.ResetSession(); // RS-7: a run left unfinished is not carried into the next session
             NetRunStatsClientCache.ResetSequence();
             Gameplay.CompanionSyncManager.ResetSession(); // CMP-2: queued companion requests belong to this session
@@ -6456,6 +6457,7 @@ namespace SULFURTogether.Networking
             }
 
             deathEvent.SourcePeerId = peerId;
+            deathEvent.CreditPeerIds = Array.Empty<string>(); // GU111-10: only the host names credited clients
 
             string eventKey = string.IsNullOrWhiteSpace(deathEvent.EventId)
                 ? $"{peerId}:{deathEvent.SceneKey}:{deathEvent.SeedText}:{deathEvent.SpawnIndex}:{deathEvent.Sequence}"

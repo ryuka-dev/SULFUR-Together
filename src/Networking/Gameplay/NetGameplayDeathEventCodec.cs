@@ -5,6 +5,8 @@ namespace SULFURTogether.Networking.Gameplay
 {
     internal static class NetGameplayDeathEventCodec
     {
+        // Wire shape (protocol 50): GU111-10 appended the credited peers after Flags — a byte count (at most
+        // NetGameplayDeathEvent.MaxCreditPeers) and that many peer ids.
         public static void Write(NetDataWriter w, NetGameplayDeathEvent evt)
         {
             w.Put(evt.EventId ?? "");
@@ -33,6 +35,11 @@ namespace SULFURTogether.Networking.Gameplay
             w.Put(evt.Source ?? "");
             w.Put(evt.SentAt);
             w.Put(evt.Flags);
+
+            var credits = evt.CreditPeerIds ?? System.Array.Empty<string>();
+            int n = System.Math.Min(credits.Length, NetGameplayDeathEvent.MaxCreditPeers);
+            w.Put((byte)n);
+            for (int i = 0; i < n; i++) w.Put(credits[i] ?? "", NetGameplayDeathEvent.MaxCreditPeerIdLength);
         }
 
         public static bool TryRead(NetDataReader r, out NetGameplayDeathEvent evt)
@@ -67,6 +74,17 @@ namespace SULFURTogether.Networking.Gameplay
                 evt.Source         = r.GetString();
                 evt.SentAt         = r.GetFloat();
                 evt.Flags          = r.GetByte();
+
+                // Absent from a writer built before GU111-10 within the same protocol number: no credits.
+                int n = r.AvailableBytes > 0 ? r.GetByte() : 0;
+                if (n > NetGameplayDeathEvent.MaxCreditPeers) return false;
+                if (n > 0)
+                {
+                    // An over-long id reads as "" and names nobody.
+                    var credits = new string[n];
+                    for (int i = 0; i < n; i++) credits[i] = r.GetString(NetGameplayDeathEvent.MaxCreditPeerIdLength);
+                    evt.CreditPeerIds = credits;
+                }
                 return true;
             }
             catch

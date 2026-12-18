@@ -362,10 +362,9 @@ namespace SULFURTogether.Networking.Gameplay
             var gm = GameManager.Instance;
             if (gm == null || !ReferenceEquals(shootingOwner, gm.PlayerUnit))
             {
-                lock (RemotePlayerRegistryManager.GhostUnitsByPeer)
-                    foreach (var kv in RemotePlayerRegistryManager.GhostUnitsByPeer)
-                        if (ReferenceEquals(kv.Value, shootingOwner)) { peerId = kv.Key; break; }
-                if (peerId == null) return; // neither the host's player nor a stand-in
+                if (!RemotePlayerRegistryManager.TryGetPeerOfStandIn(shootingOwner, out string standInPeer))
+                    return; // neither the host's player nor a stand-in
+                peerId = standInPeer;
             }
 
             float now = Time.realtimeSinceStartup;

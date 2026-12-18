@@ -235,33 +235,17 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>HOST: whose damage <paramref name="source"/> is, for damage the host's game deals by itself — the
         /// host player's own hit, its summons' hits, and a status tick, which carries the status's applier as its source
         /// unit (the host's player, or the stand-in of the client whose status ST-1 applied here). A client's hit being
-        /// settled is not one: the settlement records it. False when it is nobody's (environment, enemies).</summary>
+        /// settled is not one: the settlement records it. False when it is nobody's (environment, enemies). The answer
+        /// is <see cref="HostDamageAttribution.TryResolve"/>'s; this adds the run-stats gate and the host's peer id.</summary>
         public static bool TryGetHostSideDamagePeer(object? source, string hostPeerId, out string peerId)
         {
             peerId = "";
             if (!IsHost || !RunActive) return false;
             if (!(source is PerfectRandom.Sulfur.Core.Units.DamageSourceData sd)) return false;
             if (RemoteHitResolver.IsResolving) return false;
-            var unit = sd.sourceUnit;
-            // HR-13: a player's summon (alive or already destroyed, so before the Unity null check) counts for that player.
-            if (SummonSyncManager.TryGetOwnerPeer(unit, out string? summoner)) { peerId = summoner ?? hostPeerId; return true; }
-            // A client's stand-in is a player unit too (isPlayer is set on it, and an explosion or a proc copies it), so
-            // whose stand-in it is comes before isPlayer.
-            if (unit != null)
-            {
-                lock (RemotePlayerRegistryManager.GhostUnitsByPeer)
-                    foreach (var kv in RemotePlayerRegistryManager.GhostUnitsByPeer)
-                        if (ReferenceEquals(kv.Value, unit)) { peerId = kv.Key; return true; }
-            }
-            if (sd.isPlayer) { peerId = hostPeerId; return true; }
-            if (unit == null) return false;
-            try
-            {
-                var gm = PerfectRandom.Sulfur.Core.GameManager.Instance;
-                if (gm != null && ReferenceEquals(unit, gm.PlayerUnit)) { peerId = hostPeerId; return true; }
-            }
-            catch { }
-            return false;
+            if (!HostDamageAttribution.TryResolve(sd.sourceUnit, sd.isPlayer, out string? peer)) return false;
+            peerId = peer ?? hostPeerId;
+            return true;
         }
 
         /// <summary>Post-phase half of a two-phase local hit: read the real post-damage HP, compute the delta, and

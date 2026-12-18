@@ -1901,8 +1901,9 @@ namespace SULFURTogether.Patches
                     NetGameplayProbeManager.ReportHostNpcDamageForSync(__instance, damage);
 
                 // EM-5c: record who damaged this enemy for Independent-mode Endless XP attribution. While the host settles
-                // a client's hit (HR-1 RemoteHitResolver scope) the damage is that client's; otherwise = host.
-                if (damage > 0f) SULFURTogether.Networking.Gameplay.EndlessSyncManager.RecordHostSideDamager(__instance);
+                // a client's hit (HR-1 RemoteHitResolver scope) the damage is that client's; otherwise whoever's side the
+                // source is (GU111-10b: a client's summon or status is that client's; nobody's damage is not recorded).
+                if (damage > 0f) SULFURTogether.Networking.Gameplay.EndlessSyncManager.RecordHostSideDamager(__instance, source);
 
                 // RS-1: reaching this fallthrough (past all client-redirect / boss-claim checks above) on the HOST
                 // means the host's game is settling this damage by itself. Cache "before" HP (prefix runs before the

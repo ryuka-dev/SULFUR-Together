@@ -44,6 +44,7 @@ namespace SULFURTogether.Patches
             GhostPlayerPatches.Apply(harmony);
             UnitStatusPatches.Apply(harmony);
             RemoteHitPatches.Apply(harmony);            // HR-1 — settle client hits through the real ReceiveDamage
+            KillCreditPatches.Apply(harmony);           // GU111-10 — a client's summon or status kill credits that client, not the host
             RemoteHitReactionPatches.Apply(harmony);    // HR-5 — enemy reactions to a player's hit see a client's hit too
             SummonOwnerPatches.Apply(harmony);          // HR-13 — a player's Cryo Snakes and Teslacold are the host's
             StandInCoverPatches.Apply(harmony);         // HR-7 — enemies take cover from a remote player too

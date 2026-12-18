@@ -534,14 +534,23 @@ namespace SULFURTogether.Networking.Gameplay
 
         /// <summary>HOST: record who damaged an Endless enemy (from the ReceiveDamage host hook). Only tracks in Independent
         /// mode (Shared uses the pickup path). Damage dealt while the host settles a client's hit
-        /// (<see cref="RemoteHitResolver.RemotePeerId"/>) is attributed to that client.</summary>
-        public static void RecordHostSideDamager(object npc)
+        /// (<see cref="RemoteHitResolver.RemotePeerId"/>) is attributed to that client. GU111-10b: other damage is
+        /// whoever's side <see cref="HostDamageAttribution"/> says it is (a client's summon or status counts for that
+        /// client); damage that is nobody's (environment, enemies) is not recorded.</summary>
+        public static void RecordHostSideDamager(object npc, object? source)
         {
             try
             {
                 if (!Enabled || NetGameplaySyncBridge.BossMode != NetMode.Host || SharedMode) return;
+                string? peer = RemoteHitResolver.RemotePeerId;
+                if (peer == null)
+                {
+                    if (!(source is PerfectRandom.Sulfur.Core.Units.DamageSourceData sd)
+                        || !HostDamageAttribution.TryResolve(sd.sourceUnit, sd.isPlayer, out string? sidePeer)) return;
+                    peer = sidePeer ?? NetGameplaySyncBridge.LocalPeerId;
+                }
                 int idx = NetGameplayProbeManager.GetSpawnIndexForObject(npc);
-                RecordEnemyDamager(idx, RemoteHitResolver.RemotePeerId ?? NetGameplaySyncBridge.LocalPeerId);
+                RecordEnemyDamager(idx, peer);
             }
             catch { }
         }
