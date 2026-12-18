@@ -46,6 +46,7 @@ namespace SULFURTogether.Patches
                 Plugin.Log.Info("[WeaponFire] Patched Weapon.Shoot (player weapon bullet sync).");
 
                 ApplyBarrelRecorder(harmony, weaponType);
+                ApplyChargedPull(harmony);
                 ApplyShotSound(harmony, weaponType);
                 ApplyBeamLoop(harmony, weaponType);
                 ApplyAnimationSounds(harmony, weaponType);
@@ -82,6 +83,63 @@ namespace SULFURTogether.Patches
         private static void Weapon_DispatchProjectile_Post(Weapon __instance)
         {
             try { ShotBarrelRecorder.OnDispatched(__instance); } catch { }
+        }
+
+        // GU111-12: the local player's Wyatt pull in progress (FireWyatt prefix to finalizer), and what its Shoot left.
+        private static Weapon? _chargedPull;
+        private static NetShotSound[]? _chargedSounds;
+        private static bool _chargedShot;
+
+        /// <summary>GU111-12: a charged Wyatt dispatches its extra rounds in <c>Wyatt.FireWyatt</c>, after
+        /// <c>base.Shoot()</c> returned. Around <c>FireWyatt</c> the <c>Shoot</c> postfix holds the capture back, and the
+        /// finalizer sends the whole pull as one message. Needs the dispatch recorder; without
+        /// either, a charged pull replays its first round only, as before.</summary>
+        private static void ApplyChargedPull(Harmony harmony)
+        {
+            try
+            {
+                if (!ShotBarrelRecorder.Supported) return; // the recorder's own patch already warned
+                var wyatt = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.Weapons.Wyatt");
+                var fire = wyatt == null ? null : AccessTools.Method(wyatt, "FireWyatt", Type.EmptyTypes);
+                if (fire == null)
+                {
+                    Plugin.Log.Warn("[WeaponFire] Wyatt.FireWyatt() not found — a teammate's charged Wyatt shot replays its first round only on this game build");
+                    return;
+                }
+                harmony.Patch(fire,
+                    prefix: new HarmonyMethod(typeof(WeaponFirePatches).GetMethod(nameof(Wyatt_FireWyatt_Pre), BindingFlags.Static | BindingFlags.NonPublic)),
+                    finalizer: new HarmonyMethod(typeof(WeaponFirePatches).GetMethod(nameof(Wyatt_FireWyatt_Finalizer), BindingFlags.Static | BindingFlags.NonPublic)));
+                Plugin.Log.Info("[WeaponFire] Patched Wyatt.FireWyatt (charged shot rounds).");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Error($"[WeaponFire] FireWyatt patch failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private static void Wyatt_FireWyatt_Pre(Weapon __instance)
+        {
+            _chargedSounds = null;
+            _chargedShot = false;
+            _chargedPull = null;
+            try { if (PlayerWeaponFireManager.IsLocalPlayerGun(__instance)) _chargedPull = __instance; } catch { }
+        }
+
+        // Runs whether or not FireWyatt threw, so neither the pull nor the recorder window stays open; leaves any
+        // exception as it was.
+        private static void Wyatt_FireWyatt_Finalizer(Weapon __instance)
+        {
+            if (_chargedPull == null || !ReferenceEquals(__instance, _chargedPull)) return;
+            NetShotSound[] sounds = _chargedSounds ?? Array.Empty<NetShotSound>();
+            bool shot = _chargedShot;
+            _chargedPull = null;
+            _chargedSounds = null;
+            _chargedShot = false;
+            ShotBarrels barrels;
+            try { barrels = ShotBarrelRecorder.End(__instance); }
+            catch { barrels = default; }
+            if (!shot) return; // a beam Wyatt, no charge allowed, or Shoot threw: nothing to send
+            PlayerWeaponFireManager.CaptureLocalFire(__instance, sounds, barrels);
         }
 
         private static void ApplyShotSound(Harmony harmony, Type weaponType)
@@ -209,6 +267,14 @@ namespace SULFURTogether.Patches
             NetShotSound[] sounds;
             try { sounds = RemoteShotSound.EndWindow(__instance); }
             catch { sounds = Array.Empty<NetShotSound>(); }
+            if (_chargedPull != null && ReferenceEquals(__instance, _chargedPull))
+            {
+                // GU111-12: FireWyatt goes on dispatching; its finalizer sends the pull.
+                _chargedSounds = sounds;
+                _chargedShot = true;
+                try { ShotBarrelRecorder.MarkShootEnd(__instance); } catch { }
+                return;
+            }
             ShotBarrels barrels;
             try { barrels = ShotBarrelRecorder.End(__instance); }
             catch { barrels = default; }

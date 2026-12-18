@@ -66,7 +66,7 @@ namespace SULFURTogether.Networking.Gameplay
                 NetGameplaySyncBridge.ReportLocalPlayerWeaponFire(msg);
 
                 if (Plugin.Cfg.LogPlayerWeaponSync.Value)
-                    NetLogger.Info($"[PlayerWeaponFire] capture weapon={def.name} count={msg.Count} dispatched={(barrels.Recorded ? barrels.Dispatched.ToString() : "?")} spray={msg.IsSpray} homing={msg.Homing} raygun={msg.IsRaygun} type={(ProjectileTypes)msg.ProjectileType} cal={(CaliberTypes)msg.Caliber} speed={msg.Speed:F1} spread={msg.Spread:F3} sounds={msg.ShotSounds.Length}{(msg.Count > 0 ? $" barrels={1 + msg.BarrelRuns.Length} origins={DescribeOrigins(msg)}" : "")}");
+                    NetLogger.Info($"[PlayerWeaponFire] capture weapon={def.name} count={msg.Count} dispatched={(barrels.Recorded ? barrels.Dispatched.ToString() : "?")}{(barrels.Trailing > 0 ? $" trailing={barrels.Trailing}" : "")} spray={msg.IsSpray} homing={msg.Homing} raygun={msg.IsRaygun} type={(ProjectileTypes)msg.ProjectileType} cal={(CaliberTypes)msg.Caliber} speed={msg.Speed:F1} spread={msg.Spread:F3} sounds={msg.ShotSounds.Length}{(msg.Count > 0 ? $" barrels={1 + msg.BarrelRuns.Length} origins={DescribeOrigins(msg)}" : "")}");
             }
             catch (Exception ex)
             {
@@ -120,10 +120,16 @@ namespace SULFURTogether.Networking.Gameplay
 
             // The projectiles this pull fired: Weapon.Shoot sets lastAmountShotProjectiles to the exact number it
             // dispatches (rounds × pellets, less snowman heads, 0 with EnchantmentRemoveBullets; a consumed extra round
-            // is not fired). A spray dispatches seven times that, the rest in later frames.
+            // is not fired). A spray dispatches seven times that, the rest in later frames. A charged Wyatt adds its
+            // trailing rounds, one dispatch each (GU111-12).
             bool isSpray = stats.GetAttribute(ItemAttributes.ProjectileMoveAsSpray) > 0f;
             int count = weapon.lastAmountShotProjectiles;
             if (isSpray) count *= 7; // mirrors Weapon.Shoot's SprayProjectiles(num13 * 7)
+            if (barrels.Recorded && barrels.Trailing > 0)
+            {
+                if (barrels.Dispatched == barrels.Trailing) count = 0; // Shoot itself fired nothing; its count is stale
+                count += barrels.Trailing;
+            }
             if (count <= 0) return null;
 
             EquipmentManager em = weapon.equipmentManager;

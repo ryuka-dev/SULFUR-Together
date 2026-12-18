@@ -19,6 +19,11 @@ namespace SULFURTogether.Networking.Gameplay
     /// override, a per-round barrel or the gun's own barrel; no vanilla selection rule is repeated here). The position
     /// is the one the dispatch wrote. The <c>Shoot</c> postfix closes the window and hands the runs to the capture.</para>
     ///
+    /// <para>GU111-12: a pull can go on after <c>Shoot</c> returned (a charged Wyatt dispatches its extra rounds
+    /// right after <c>base.Shoot()</c>, inside <c>FireWyatt</c>). The caller then marks the end of <c>Shoot</c> with
+    /// <see cref="MarkShootEnd"/> and closes the window later; the dispatches after the mark are the pull's
+    /// <see cref="ShotBarrels.Trailing"/> rounds and keep extending its runs.</para>
+    ///
     /// <para>Windows never nest (no <c>Shoot</c> starts another); a throwing <c>Shoot</c> skips its postfix and the
     /// next <see cref="Begin"/> resets. Dispatches outside a window (enemy guns, a spray's later frames, a beam's visual
     /// shots) cost one reference compare.</para>
@@ -35,10 +40,13 @@ namespace SULFURTogether.Networking.Gameplay
         private static Transform? _lastBarrel;
         private static int _dispatched;
         private static int _runs;
+        private static int _shootEnd = -1;
         private static readonly Vector3[] _origin = new Vector3[MaxRuns];
         private static readonly int[] _first = new int[MaxRuns];
 
         /// <summary>The <c>DispatchProjectile</c> postfix is in: the recorder knows every dispatch of a pull.</summary>
+        internal static bool Supported => _supported;
+
         internal static void MarkSupported() => _supported = true;
 
         /// <summary><c>Weapon.Shoot</c> prefix. Another gun's Shoot leaves an open window alone.</summary>
@@ -49,6 +57,13 @@ namespace SULFURTogether.Networking.Gameplay
             _lastBarrel = null;
             _dispatched = 0;
             _runs = 0;
+            _shootEnd = -1;
+        }
+
+        /// <summary>GU111-12: <c>Shoot</c> returned but the pull goes on; later dispatches are trailing rounds.</summary>
+        internal static void MarkShootEnd(Weapon weapon)
+        {
+            if (_weapon != null && ReferenceEquals(weapon, _weapon)) _shootEnd = _dispatched;
         }
 
         /// <summary><c>Weapon.DispatchProjectile</c> postfix.</summary>
@@ -78,6 +93,7 @@ namespace SULFURTogether.Networking.Gameplay
             if (r.Recorded)
             {
                 r.Dispatched = _dispatched;
+                if (_shootEnd >= 0) r.Trailing = _dispatched - _shootEnd;
                 if (_runs > 0) r.First = _origin[0];
                 if (_runs > 1)
                 {
@@ -89,6 +105,7 @@ namespace SULFURTogether.Networking.Gameplay
             }
             _weapon = null;
             _lastBarrel = null;
+            _shootEnd = -1;
             return r;
         }
     }
@@ -99,8 +116,11 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>The recorder watched this pull; otherwise the other fields are empty and the capture falls back to
         /// the last dispatch.</summary>
         public bool Recorded;
-        /// <summary>Projectiles dispatched during <c>Shoot</c> (a spray's later frames are not in it).</summary>
+        /// <summary>Projectiles dispatched during the pull (a spray's later frames are not in it).</summary>
         public int Dispatched;
+        /// <summary>GU111-12: of those, the ones dispatched after <c>Shoot</c> returned (a charged Wyatt's extra
+        /// rounds), one projectile each.</summary>
+        public int Trailing;
         /// <summary>The muzzle of the pull's first projectile.</summary>
         public Vector3 First;
         /// <summary>The runs after the first, or null.</summary>
