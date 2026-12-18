@@ -4,6 +4,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using SULFURTogether.Networking.Gameplay.Boss;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -153,7 +154,7 @@ namespace SULFURTogether.Networking.Gameplay
                 int[] votable = GetVotableIndices(fcm);
                 EndlessCardVoteManager.HostOpenVote(msg.CardEventId, msg.Cards.Length, votable, msg.ChapterName, msg.LevelIndex, msg.HasLevelSeed, msg.LevelSeed);
             }
-            catch (Exception ex) { Plugin.Log.Warn($"[Endless] card HostTick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("EndlessCard.HostTick", ex); }
         }
 
         // ================================================================== EM-6b-2 roll-state replay (plan A)

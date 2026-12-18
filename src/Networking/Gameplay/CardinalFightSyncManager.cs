@@ -5,6 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using SULFURTogether.Networking;
 using UnityEngine;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -397,7 +398,7 @@ namespace SULFURTogether.Networking.Gameplay
                     NetLogger.Warn($"[Cardinal] no host commit within {StartCommitTimeoutSeconds:0}s — starting the cardinal fight locally");
                 }
             }
-            catch (Exception ex) { NetLogger.Warn($"[Cardinal] Tick failed: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("CardinalFight", ex); }
         }
 
         /// <summary>Drop per-level state. Called on level change / session reset — instance ids do not survive a scene

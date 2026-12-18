@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PerfectRandom.Sulfur.Core.Units;
 using UnityEngine;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay.Boss
 {
@@ -5413,10 +5414,12 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             {
                 if (!Enabled) return;
 
-                TickRunScope();
-                TickHostBossStateBroadcast(); // Phase 5.4-E4.2: periodic boss health/state push (host)
-                TickPendingIntroArms();       // PF-ArmDefer: intro arm replays waiting for the boss's arms
-                DesertGhostMissiles.Tick();   // F4-MISSILE D2: advance the visual twins of the homing missiles
+                // GU111-2: each sub-tick that is its own method runs through TickGuard, so one that throws (or cannot
+                // JIT on a new game build, as DesertGhostMissiles.Tick did on 1.1.1) no longer stops the rest of this tick.
+                TickGuard.Run("BossEncounter.RunScope", TickRunScope);
+                TickGuard.Run("BossEncounter.HostStateBroadcast", TickHostBossStateBroadcast); // Phase 5.4-E4.2: periodic boss health/state push (host)
+                TickGuard.Run("BossEncounter.PendingIntroArms", TickPendingIntroArms);         // PF-ArmDefer: intro arm replays waiting for the boss's arms
+                TickGuard.Run("DesertGhostMissiles", DesertGhostMissiles.Tick);                // F4-MISSILE D2: advance the visual twins of the homing missiles
 
                 // TB: a pure-puppet boss (Terrorbaum) must NEVER run its own fight mechanics on the client — it is a puppet
                 // driven entirely by the host (position/animation mirror + host-authoritative health/death). TriggerFight
@@ -5450,16 +5453,20 @@ namespace SULFURTogether.Networking.Gameplay.Boss
                 // across the map) leaves the host tree underground with no target FOREVER (Log358: "boss不在"). When
                 // the current target is missing or unattackable (downed / out-of-room), aim the AiAgent at the nearest
                 // attackable player unit (host player or a client ghost — same rules as the Cousin arm group throw).
-                if (NetGameplaySyncBridge.BossMode == NetMode.Host) TickHostPurePuppetBossTarget();
+                if (NetGameplaySyncBridge.BossMode == NetMode.Host) TickGuard.Run("BossEncounter.PurePuppetTarget", TickHostPurePuppetBossTarget);
 
                 // TB-MECH: host streams the root-spin angle (~8 Hz while active); client eases vines + releases due
                 // sky-spike preview markers.
-                if (NetGameplaySyncBridge.BossMode == NetMode.Host) TickHostTerrorMechanics();
-                else { TerrorbaumMechanicSync.TickClient(); FlushClientAbsorbBatch(); }
+                if (NetGameplaySyncBridge.BossMode == NetMode.Host) TickGuard.Run("BossEncounter.TerrorMechanics", TickHostTerrorMechanics);
+                else
+                {
+                    TickGuard.Run("TerrorbaumMechanicSync.Client", TerrorbaumMechanicSync.TickClient);
+                    TickGuard.Run("BossEncounter.ClientAbsorbBatch", FlushClientAbsorbBatch);
+                }
 
                 // TB probe (Log359): both ends dump the boss's render/animator state during a started fight so the
                 // "boss invisible on one end" report can be pinned to a concrete mechanism by diffing the two logs.
-                TickBossVisibilityProbe();
+                TickGuard.Run("BossEncounter.VisibilityProbe", TickBossVisibilityProbe);
 
                 // TB-D: catch-up a deferred boss-own-dialog mirror once the local player is in the arena (membership caught up).
                 string? mirrorKey, mirrorEvent; lock (_lock) { mirrorKey = _pendingMirrorKey; mirrorEvent = _pendingMirrorEvent; }
@@ -5624,7 +5631,7 @@ namespace SULFURTogether.Networking.Gameplay.Boss
             }
             catch (Exception ex)
             {
-                Plugin.Log.Warn($"[BossEncounter] Tick failed: {ex.GetType().Name}: {ex.Message}");
+                TickGuard.Report("BossEncounter", ex);
             }
         }
 

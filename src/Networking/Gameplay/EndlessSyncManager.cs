@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using SULFURTogether.Networking.Gameplay.Boss;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -188,7 +189,7 @@ namespace SULFURTogether.Networking.Gameplay
                     Plugin.Log.Info($"[Endless] EM-3 host state rev={msg.Revision} stage={stage} wave={wave} burst={burst} loop={loop} " +
                                     $"trans={transition} cardLvl={cardLevel} xp={xp:F0}/{threshold:F0}");
             }
-            catch (Exception ex) { Plugin.Log.Warn($"[Endless] HostTick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("Endless.HostTick", ex); }
         }
 
         private static void ResetHostBaseline()
@@ -653,7 +654,7 @@ namespace SULFURTogether.Networking.Gameplay
                     }
                 }
             }
-            catch (Exception ex) { Plugin.Log.Warn($"[Endless] ForceCollectTick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("Endless.ForceCollectTick", ex); }
         }
 
         public static void ClearDamagerTracking()
@@ -689,7 +690,7 @@ namespace SULFURTogether.Networking.Gameplay
                     else NetGameplaySyncBridge.SendEndlessXpCollectRequest(d.Id);
                 }
             }
-            catch (Exception ex) { Plugin.Log.Warn($"[Endless] PickupTick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("Endless.PickupTick", ex); }
         }
 
         /// <summary>HOST: resolve a collection request (from a client or the host itself), first-collector-wins. Applies

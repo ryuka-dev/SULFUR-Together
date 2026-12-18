@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -223,7 +224,7 @@ namespace SULFURTogether.Networking.Gameplay
                     HostBroadcast(); // keep re-asserting the resolved index until the panel finishes tearing down
                 }
             }
-            catch (Exception ex) { Plugin.Log.Warn($"[Endless] EM-6b-3a HostTick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("EndlessCardVote.HostTick", ex); }
         }
 
         /// <summary>HOST: record a participant's <b>pick</b> vote for a card (ordinary / Skip / Reroll) and re-evaluate.

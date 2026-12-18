@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using SULFURTogether.Networking.Gameplay;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking
 {
@@ -320,50 +321,59 @@ namespace SULFURTogether.Networking
             // session FF setting, so it also tears down when the host flips the toggle off or the mode changes.
             _ffHitProxies.Tick(_visualProxies, Now(), Plugin.Cfg.RemotePlayerVisualTimeoutSeconds.Value);
 
+            // GU111-2: the feature ticks below run through TickGuard, so one that throws (or cannot JIT on a new game
+            // build) no longer skips the ones after it in this frame. Order and conditions are unchanged.
             // WS-2: broadcast local held weapon on change + rebuild/attach remote weapon models.
             if (_mode != NetMode.Off)
-                Gameplay.PlayerHeldWeaponManager.Tick(_visualProxies);
+            {
+                try { Gameplay.PlayerHeldWeaponManager.Tick(_visualProxies); }
+                catch (Exception ex) { TickGuard.Report("PlayerHeldWeapon", ex); }
+            }
             // WS-SND-2: stop a teammate's beam loop once their proxy is no longer shown here.
-            Gameplay.RemoteShotSound.TickLoops();
+            TickGuard.Run("RemoteShotSound.Loops", Gameplay.RemoteShotSound.TickLoops);
 
             // World item-drop sync: drain queued pickup removals (AddItem + remove-from-world) on the main thread.
             if (_mode != NetMode.Off)
-                Gameplay.WorldPickupManager.Tick();
+                TickGuard.Run("WorldPickup", Gameplay.WorldPickupManager.Tick);
 
             // CMP-2: host spawns the companions clients asked for once it and the client's stand-in are in that level.
             if (_mode == NetMode.Host)
-                Gameplay.CompanionSyncManager.Tick();
+                TickGuard.Run("CompanionSync", Gameplay.CompanionSyncManager.Tick);
 
             // TD-1: ship each target dummy's coalesced damage batch once its window elapses (bounds the rate under
             // high fire-rate weapons).
             if (_mode != NetMode.Off)
-                Gameplay.TargetDummySyncManager.Tick();
+                TickGuard.Run("TargetDummySync", Gameplay.TargetDummySyncManager.Tick);
 
             // EM-3: host broadcasts the Endless wave/XP/stage state (self-gates to Host + an active Endless run).
             if (_mode != NetMode.Off)
             {
-                Gameplay.EndlessSyncManager.HostTick();
-                Gameplay.EndlessCardManager.HostTick();   // EM-6b: broadcast the host-rolled shared card set when the panel opens
-                Gameplay.EndlessCardManager.ClientTick(); // EM-6b-2: verify the client's replayed roll against the manifest
-                Gameplay.EndlessCardVoteManager.HostTick();  // EM-6b-3a: drive the shared card-vote timeout/keepalive/end
-                Gameplay.EndlessCardVoteManager.FrameTick(); // EM-6b-3a: advance the tie-break raffle + apply the winner (both ends)
+                TickGuard.Run("Endless.HostTick", Gameplay.EndlessSyncManager.HostTick);
+                TickGuard.Run("EndlessCard.HostTick", Gameplay.EndlessCardManager.HostTick);     // EM-6b: broadcast the host-rolled shared card set when the panel opens
+                TickGuard.Run("EndlessCard.ClientTick", Gameplay.EndlessCardManager.ClientTick); // EM-6b-2: verify the client's replayed roll against the manifest
+                TickGuard.Run("EndlessCardVote.HostTick", Gameplay.EndlessCardVoteManager.HostTick);   // EM-6b-3a: drive the shared card-vote timeout/keepalive/end
+                TickGuard.Run("EndlessCardVote.FrameTick", Gameplay.EndlessCardVoteManager.FrameTick); // EM-6b-3a: advance the tie-break raffle + apply the winner (both ends)
             }
 
             // EM-5b: detect the local player reaching a shared XP pickup and request its collection (both roles).
             if (_mode != NetMode.Off)
             {
-                Gameplay.EndlessSyncManager.PickupTick();
-                Gameplay.EndlessSyncManager.ForceCollectTick(); // EM-5c: home Independent-mode award orbs to the local player
+                TickGuard.Run("Endless.PickupTick", Gameplay.EndlessSyncManager.PickupTick);
+                TickGuard.Run("Endless.ForceCollectTick", Gameplay.EndlessSyncManager.ForceCollectTick); // EM-5c: home Independent-mode award orbs to the local player
             }
 
             // WS-3: give remote proxies a billboard body (visual only). Priest sprite body takes priority; NPC-prefab body
             // is the fallback (only used if the sprite body is disabled/unavailable).
             if (_mode != NetMode.Off)
             {
-                if (Plugin.Cfg.EnableRemotePlayerSpriteBody.Value)
-                    Gameplay.RemotePlayerSpriteBody.SyncProxyBodies(_visualProxies);
-                else if (Plugin.Cfg.EnableRemotePlayerNpcBody.Value)
-                    Gameplay.RemotePlayerBodyManager.SyncProxyBodies(_visualProxies);
+                try
+                {
+                    if (Plugin.Cfg.EnableRemotePlayerSpriteBody.Value)
+                        Gameplay.RemotePlayerSpriteBody.SyncProxyBodies(_visualProxies);
+                    else if (Plugin.Cfg.EnableRemotePlayerNpcBody.Value)
+                        Gameplay.RemotePlayerBodyManager.SyncProxyBodies(_visualProxies);
+                }
+                catch (Exception ex) { TickGuard.Report("RemotePlayerBody", ex); }
             }
 
             // PK-3: the safe-teleport guard needs the local player's live position to know when a teleported enemy may

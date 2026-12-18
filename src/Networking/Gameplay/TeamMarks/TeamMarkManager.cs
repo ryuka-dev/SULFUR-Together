@@ -4,6 +4,7 @@ using PerfectRandom.Sulfur.Core;
 using PerfectRandom.Sulfur.Core.Units;
 using PerfectRandom.Sulfur.Core.Utilities;
 using UnityEngine;
+using SULFURTogether.Logging;
 
 namespace SULFURTogether.Networking.Gameplay.TeamMarks
 {
@@ -99,7 +100,7 @@ namespace SULFURTogether.Networking.Gameplay.TeamMarks
                 string sig = Signature(now);
                 if (sig != _lastSentSignature || Time.realtimeSinceStartup >= _nextResendAt) Send(sig, now);
             }
-            catch (Exception ex) { NetLogger.Warn($"[TeamMark] Tick failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex) { TickGuard.Report("TeamMarks", ex); }
         }
 
         /// <summary>Drop everything when the local run is on another level. False while there is no level.</summary>

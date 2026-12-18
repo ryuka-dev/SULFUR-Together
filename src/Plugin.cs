@@ -153,39 +153,45 @@ namespace SULFURTogether
         {
             // EMP-1b: inline zero-alloc timing of the heavy per-frame ticks, so a slow frame attributes to a
             // specific tick (or to nothing here → the cost is outside Update: LateUpdate patches / render / GC).
+            // GU111-2: every tick runs through TickGuard, so one that throws (or cannot even JIT on a new game build)
+            // no longer skips the ticks after it in this frame. The order is unchanged.
             _updateProf.Restart();
-            ReverseProbeSummary.Tick();
-            PlayerVisualDiscoveryProbe.TryDumpOnce();
-            PlayerSpriteAssetScanProbe.TryScanOnce();
+            TickGuard.Run("ReverseProbeSummary", ReverseProbeSummary.Tick);
+            TickGuard.Run("PlayerVisualDiscoveryProbe", PlayerVisualDiscoveryProbe.TryDumpOnce);
+            TickGuard.Run("PlayerSpriteAssetScanProbe", PlayerSpriteAssetScanProbe.TryScanOnce);
             long tPre = _updateProf.ElapsedMilliseconds;
-            NetGameplayProbeManager.Tick();
+            TickGuard.Run("NetGameplayProbeManager", NetGameplayProbeManager.Tick);
             long tGameplay = _updateProf.ElapsedMilliseconds - tPre;
-            NetPlayerLifeManager.Tick();
-            Networking.Gameplay.Boss.NetBossEncounterManager.Tick();
+            TickGuard.Run("NetPlayerLifeManager", NetPlayerLifeManager.Tick);
+            TickGuard.Run("BossEncounter", Networking.Gameplay.Boss.NetBossEncounterManager.Tick);
             long tBoss = _updateProf.ElapsedMilliseconds - tPre - tGameplay;
-            Networking.Gameplay.Boss.EmperorWormDiagnostics.FrameWatchdogTick(); // EMP-1b: catch the ground-slam frame hitch
-            Networking.Gameplay.Boss.BossDynamicSpawnManifest.TickReleaseStaleGated(); // RT3-A safety: release stuck gates
-            Networking.Gameplay.Boss.EndlessBossDiagnostics.Tick(); // EM-Boss: observe-only endless boss controller state (host vs client)
-            Networking.Gameplay.ArenaLockdownManager.Tick(); // LD-2a: host arena lockdown timers
-            Networking.Gameplay.TeamMarks.TeamMarkManager.Tick(); // #26: team marks
-            Networking.Gameplay.NetGameplayProbeManager.TickAliveNpcList(); // RM-1: no repeated entries after a level is shown
-            Networking.Gameplay.CardinalFightSyncManager.Tick(); // BGC-2: fail open if a blocked cardinal start is never committed
-            Networking.Gameplay.WorldStateCatchUp.Tick();        // RJ-4: retry catch-up entries whose room was not here yet
-            Networking.Gameplay.FrozenSolidDiffProbe.Tick();     // ST-3-DIFF: diagnostic only — dump settled ice-corpse state
-            UI.RunStatsOverlay.RunStatsOverlayManager.Tick(); // RS-2: Run-end stat cards over the Hub loading screen
-            UI.DownedRescueOverlay.DownedRescueOverlayManager.Tick(); // DR-2: downed/rescue HUD (replaces the old OnGUI prompt)
-            UI.VoteOverlay.VoteOverlayManager.Tick(); // UI-VOTE: session-vote HUD (issue #8 dev-mode gate)
-            UI.EndlessCardVote.EndlessCardVoteOverlay.Tick(); // EM-6b-3a: on-card voter stamps + shared card-vote status hint
-            CoopConnection.Tick();
-            Networking.Gameplay.ResourceParcels.Tick(); // GV-1: re-drop what a taken parcel could not credit (no session needed)
-            Patches.PauseControlPatches.Tick(); // 5.7-NP2: seamless un-pause when a session starts with a menu open
+            TickGuard.Run("EmperorWormDiagnostics.FrameWatchdog", Networking.Gameplay.Boss.EmperorWormDiagnostics.FrameWatchdogTick); // EMP-1b: catch the ground-slam frame hitch
+            TickGuard.Run("BossDynamicSpawnManifest", Networking.Gameplay.Boss.BossDynamicSpawnManifest.TickReleaseStaleGated); // RT3-A safety: release stuck gates
+            TickGuard.Run("EndlessBossDiagnostics", Networking.Gameplay.Boss.EndlessBossDiagnostics.Tick); // EM-Boss: observe-only endless boss controller state (host vs client)
+            TickGuard.Run("ArenaLockdown", Networking.Gameplay.ArenaLockdownManager.Tick); // LD-2a: host arena lockdown timers
+            TickGuard.Run("TeamMarks", Networking.Gameplay.TeamMarks.TeamMarkManager.Tick); // #26: team marks
+            TickGuard.Run("AliveNpcList", Networking.Gameplay.NetGameplayProbeManager.TickAliveNpcList); // RM-1: no repeated entries after a level is shown
+            TickGuard.Run("CardinalFight", Networking.Gameplay.CardinalFightSyncManager.Tick); // BGC-2: fail open if a blocked cardinal start is never committed
+            TickGuard.Run("WorldStateCatchUp", Networking.Gameplay.WorldStateCatchUp.Tick);        // RJ-4: retry catch-up entries whose room was not here yet
+            TickGuard.Run("FrozenSolidDiffProbe", Networking.Gameplay.FrozenSolidDiffProbe.Tick);  // ST-3-DIFF: diagnostic only — dump settled ice-corpse state
+            TickGuard.Run("RunStatsOverlay", UI.RunStatsOverlay.RunStatsOverlayManager.Tick); // RS-2: Run-end stat cards over the Hub loading screen
+            TickGuard.Run("DownedRescueOverlay", UI.DownedRescueOverlay.DownedRescueOverlayManager.Tick); // DR-2: downed/rescue HUD (replaces the old OnGUI prompt)
+            TickGuard.Run("VoteOverlay", UI.VoteOverlay.VoteOverlayManager.Tick); // UI-VOTE: session-vote HUD (issue #8 dev-mode gate)
+            TickGuard.Run("EndlessCardVoteOverlay", UI.EndlessCardVote.EndlessCardVoteOverlay.Tick); // EM-6b-3a: on-card voter stamps + shared card-vote status hint
+            TickGuard.Run("CoopConnection", CoopConnection.Tick);
+            TickGuard.Run("ResourceParcels", Networking.Gameplay.ResourceParcels.Tick); // GV-1: re-drop what a taken parcel could not credit (no session needed)
+            TickGuard.Run("PauseControl", Patches.PauseControlPatches.Tick); // 5.7-NP2: seamless un-pause when a session starts with a menu open
 #if NATIVE_UI_LIB
-            UI.CoopConnectPage.Tick(); // UI-3c: drive the connect page's live status/buttons/list handles
+            TickGuard.Run("CoopConnectPage", UI.CoopConnectPage.Tick); // UI-3c: drive the connect page's live status/buttons/list handles
 #endif
-            Networking.Gameplay.Boss.EmperorWormDiagnostics.ReportUpdateProfile(_updateProf.ElapsedMilliseconds, tGameplay, tBoss);
-            // TB: attribute the client combat hitch — is a slow frame our Update body (mod code) or outside it (native
-            // physics/render), and does it scale with live craw count?
-            NetGameplayProbeManager.ClientFrameHitchTick(_updateProf.ElapsedMilliseconds, tGameplay);
+            try
+            {
+                Networking.Gameplay.Boss.EmperorWormDiagnostics.ReportUpdateProfile(_updateProf.ElapsedMilliseconds, tGameplay, tBoss);
+                // TB: attribute the client combat hitch — is a slow frame our Update body (mod code) or outside it (native
+                // physics/render), and does it scale with live craw count?
+                NetGameplayProbeManager.ClientFrameHitchTick(_updateProf.ElapsedMilliseconds, tGameplay);
+            }
+            catch (Exception ex) { TickGuard.Report("UpdateProfile", ex); }
         }
 
         private void FixedUpdate()
