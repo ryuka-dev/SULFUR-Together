@@ -93,11 +93,15 @@ namespace SULFURTogether.Networking.Gameplay
 
                 if (held is Weapon weapon && weapon.weaponDefinition != null)
                 {
+                    // GU111-13: the held item is the one in the slot. A content mod's weapon can run on another gun's
+                    // Weapon component (Unholy Rites' staff holds the Flicker Zip's definition), so the component's own
+                    // definition would name the wrong item.
+                    var inv = weapon.inventoryItem;
+                    ItemDefinition item = inv != null && inv.itemDefinition != null ? inv.itemDefinition : weapon.weaponDefinition;
                     msg.HasWeapon = true;
-                    msg.WeaponItemId = weapon.weaponDefinition.id.value;
+                    msg.WeaponItemId = item.id.value;
 
                     var ids = new List<ushort>();
-                    var inv = weapon.inventoryItem;
                     if (inv != null && inv.attachments != null)
                     {
                         foreach (ItemDefinition att in inv.attachments)
