@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.14.0 — SULFUR 1.1.1, ambushes, summon XP
+
+Together now runs on SULFUR 1.1.1. Ambushes play out the same for everyone, and teammates' guns make sound again.
+
+**1.14.0 is built for SULFUR 1.1.1 and won't run on 1.0.x. If you're still on SULFUR 1.0.7, stay on 1.13.0. The
+network protocol changed (49 to 50), so everyone has to update to 1.14.0 together.**
+
+**Fixed for SULFUR 1.1.1:**
+- **1.13.0 logged an error every frame on SULFUR 1.1.1, even in single player.** In co-op it also broke parts of
+  several boss fights for clients: the desert boss's ghost missiles, Terrorbaum's roots and warning markers, and the
+  Witch, who could stay invisible in her second phase. If one part of the mod breaks like that again, the rest keeps
+  working.
+- **Teammates' guns made no sound** when they fired or reloaded.
+- **Ambushes (new in 1.1) ran separately on each player's game.** When the host set one off, clients never saw the
+  enemies, and when a client set one off, the host didn't. The host now runs every ambush, whoever triggers it, and
+  everyone fights the same enemies.
+- **A teammate's Arbiter or Dakota fired every round from the same barrel** on your screen, and a charged Wyatt showed
+  only its first round. Each round now comes out of its own barrel, and a charged Wyatt shows all of them.
+- **A weapon from a content mod showed up in a teammate's hands as the vanilla gun it's built on.** It's now shown as
+  the weapon itself, with that weapon's own display model.
+- **A Teslacold's death explosion could hit enemies twice** in co-op.
+- **Enemies that spawn when a client walks into a trigger** (rising skeletons, for example) are checked by type again,
+  not just by where they spawn.
+- **Desert pikes could have different riders on each player's screen**, and threw an error when the next level
+  loaded.
+- **A Teslacold that died without breaking apart could stay standing** on other players' screens.
+- **In Endless with shared card votes, holding fire as the cards came up could cast a vote right away.** The vote now
+  waits out the same short delay the game uses.
+
+**Fixed:**
+- **Kills by a client's summons or status effects gave the weapon XP to the host.** A client's Teslacold, Cryo Snake,
+  poison or burning now levels that client's weapon. With separate progress in Endless, the XP from that damage goes
+  to that client too.
+- **Ghost enemies going after a client spammed errors on the host every frame.** They still go after that player,
+  without the errors.
+- **With "tougher enemies" on, some boss adds had more health on a client's screen than on the host's** (the
+  Cousin's goblins, for example).
+- **If the host's data for a new level reached a client before it had finished loading, the client could miss the
+  boss music.**
+
+**Known limits:**
+- Not tested in a live game yet: the Endless card vote and Endless XP, Poltergeists, ambushes other than the
+  proximity and locked-room kinds, and the Terrorbaum and Witch fights on SULFUR 1.1.1. The desert boss has been
+  tested.
+- An Unholy Rites staff in a teammate's hands still looks like a Flicker Zip. That comes from the staff's own display
+  model and needs fixing in the content mod, not here.
+- Only tested with two players on one machine.
+
 ## 1.13.0 — Joining mid-level, summons, run stats
 
 If you join or reconnect while the host is already in a level, you now see that level the way the host has it.

@@ -4,7 +4,7 @@ Co-op multiplayer for **SULFUR**.
 
 **Language:** **English** · [简体中文](#简体中文) · [日本語](#日本語)
 
-> **Version 1.11.0.** Built for **SULFUR 1.0.7**; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
+> **Version 1.14.0.** Built for **SULFUR 1.1.1** and won't run on older game builds. If you're still on SULFUR 1.0.7, stay on 1.13.0 (or 1.4.1 for 0.19.9). Back up your saves, and make sure everyone runs the same version of the game and of the mod.
 
 ---
 

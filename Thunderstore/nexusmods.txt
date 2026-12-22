@@ -4,7 +4,7 @@ Co-op multiplayer for [b]SULFUR[/b].
 
 [b]Language:[/b] [b]English[/b] · [url=#简体中文]简体中文[/url] · [url=#日本語]日本語[/url]
 
-> [b]Version 1.11.0.[/b] Built for [b]SULFUR 1.0.7[/b]; it does not run on 0.19.x game builds — stay on 1.4.1 if you are still on SULFUR 0.19.9. Back up your saves, and make sure everyone runs the same version of the game and of the mod.
+> [b]Version 1.14.0.[/b] Built for [b]SULFUR 1.1.1[/b] and won't run on older game builds. If you're still on SULFUR 1.0.7, stay on 1.13.0 (or 1.4.1 for 0.19.9). Back up your saves, and make sure everyone runs the same version of the game and of the mod.
 
 [line]
 
@@ -447,6 +447,81 @@ SULFUR Together は他のMODを同期しません。他のMODが追加した内�
 
 [font=Arial Black][color=DarkOrange][size=5][b]Changelog[/b][/size][/color][/font]
 
+[color=RoyalBlue][b]1.14.0 — SULFUR 1.1.1, ambushes, summon XP[/b][/color]
+
+Together now runs on SULFUR 1.1.1. Ambushes play out the same for everyone, and teammates' guns make sound again.
+
+**1.14.0 is built for SULFUR 1.1.1 and won't run on 1.0.x. If you're still on SULFUR 1.0.7, stay on 1.13.0. The
+network protocol changed (49 to 50), so everyone has to update to 1.14.0 together.**
+
+[b]Fixed for SULFUR 1.1.1:[/b]
+[list]
+[*][b]1.13.0 logged an error every frame on SULFUR 1.1.1, even in single player.[/b] In co-op it also broke parts of[/*]
+[/list]
+  several boss fights for clients: the desert boss's ghost missiles, Terrorbaum's roots and warning markers, and the
+  Witch, who could stay invisible in her second phase. If one part of the mod breaks like that again, the rest keeps
+  working.
+[list]
+[*][b]Teammates' guns made no sound[/b] when they fired or reloaded.[/*]
+[*][b]Ambushes (new in 1.1) ran separately on each player's game.[/b] When the host set one off, clients never saw the[/*]
+[/list]
+  enemies, and when a client set one off, the host didn't. The host now runs every ambush, whoever triggers it, and
+  everyone fights the same enemies.
+[list]
+[*][b]A teammate's Arbiter or Dakota fired every round from the same barrel[/b] on your screen, and a charged Wyatt showed[/*]
+[/list]
+  only its first round. Each round now comes out of its own barrel, and a charged Wyatt shows all of them.
+[list]
+[*][b]A weapon from a content mod showed up in a teammate's hands as the vanilla gun it's built on.[/b] It's now shown as[/*]
+[/list]
+  the weapon itself, with that weapon's own display model.
+[list]
+[*][b]A Teslacold's death explosion could hit enemies twice[/b] in co-op.[/*]
+[*][b]Enemies that spawn when a client walks into a trigger[/b] (rising skeletons, for example) are checked by type again,[/*]
+[/list]
+  not just by where they spawn.
+[list]
+[*][b]Desert pikes could have different riders on each player's screen[/b], and threw an error when the next level[/*]
+[/list]
+  loaded.
+[list]
+[*][b]A Teslacold that died without breaking apart could stay standing[/b] on other players' screens.[/*]
+[*][b]In Endless with shared card votes, holding fire as the cards came up could cast a vote right away.[/b] The vote now[/*]
+[/list]
+  waits out the same short delay the game uses.
+
+[b]Fixed:[/b]
+[list]
+[*][b]Kills by a client's summons or status effects gave the weapon XP to the host.[/b] A client's Teslacold, Cryo Snake,[/*]
+[/list]
+  poison or burning now levels that client's weapon. With separate progress in Endless, the XP from that damage goes
+  to that client too.
+[list]
+[*][b]Ghost enemies going after a client spammed errors on the host every frame.[/b] They still go after that player,[/*]
+[/list]
+  without the errors.
+[list]
+[*][b]With "tougher enemies" on, some boss adds had more health on a client's screen than on the host's[/b] (the[/*]
+[/list]
+  Cousin's goblins, for example).
+[list]
+[*]**If the host's data for a new level reached a client before it had finished loading, the client could miss the[/*]
+[/list]
+  boss music.**
+
+[b]Known limits:[/b]
+[list]
+[*]Not tested in a live game yet: the Endless card vote and Endless XP, Poltergeists, ambushes other than the[/*]
+[/list]
+  proximity and locked-room kinds, and the Terrorbaum and Witch fights on SULFUR 1.1.1. The desert boss has been
+  tested.
+[list]
+[*]An Unholy Rites staff in a teammate's hands still looks like a Flicker Zip. That comes from the staff's own display[/*]
+[/list]
+  model and needs fixing in the content mod, not here.
+[list]
+[*]Only tested with two players on one machine.[/*]
+[/list]
 [color=RoyalBlue][b]1.13.0 — Joining mid-level, summons, run stats[/b][/color]
 
 If you join or reconnect while the host is already in a level, you now see that level the way the host has it.
