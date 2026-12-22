@@ -260,7 +260,8 @@ namespace SULFURTogether.Patches
         /// never attacks it: the Apparition does not fire and does not reposition (the outcome the exception had,
         /// without it), and a hit that would make it answer with one shot ends that phase as its chase timer does; the
         /// Poltergeist keeps holding its object instead of throwing it at an empty spot, where it could only hit the
-        /// host's side. A real player and single-player are untouched.</para>
+        /// host's side, and lets go of it the vanilla way (dropping it, as on a lost target) when its chase timer runs
+        /// out, which a held object otherwise holds off for good. A real player and single-player are untouched.</para>
         /// </summary>
         private static void ApplyGhostEnemyTargets(Harmony harmony)
         {
@@ -277,11 +278,10 @@ namespace SULFURTogether.Patches
                 _chosenPlayer = chosen;
                 var apparition = AccessTools.TypeByName("PerfectRandom.Sulfur.Gameplay.ApparitionHelper");
                 var poltergeist = AccessTools.TypeByName("PerfectRandom.Sulfur.Core.PoltergeistHelper");
-                if (apparition != null)
-                {
-                    _apparitionShootingOnce = AccessTools.DeclaredField(apparition, "isShootingOncePhase");
-                    _apparitionResetTarget = AccessTools.DeclaredMethod(apparition, "ResetGhostTarget", Type.EmptyTypes);
-                }
+                if (apparition != null) _apparitionShootingOnce = AccessTools.DeclaredField(apparition, "isShootingOncePhase");
+                // Virtual: invoked on the base declaration, it runs each ghost's own override.
+                _resetGhostTarget = AccessTools.DeclaredMethod(helperType, "ResetGhostTarget", Type.EmptyTypes);
+                _chaseTimer = AccessTools.DeclaredField(helperType, "chaseTimer");
                 _throwDistance = throwDistance;
                 var missing = new List<string>();
                 int patched = 0;
@@ -301,7 +301,9 @@ namespace SULFURTogether.Patches
                 else missing.Add("GhostHelper.throwDistance");
                 if (_throwDistanceReads != 1) missing.Add($"PoltergeistHelper.UpdateThrowLogic throw range ({_throwDistanceReads} read(s), 1 expected)");
                 Patch(poltergeist, "ThrowPosition", nameof(Poltergeist_ThrowPosition_Pre), null);
-                if (_apparitionShootingOnce == null || _apparitionResetTarget == null) missing.Add("ApparitionHelper.isShootingOncePhase/ResetGhostTarget");
+                if (_apparitionShootingOnce == null) missing.Add("ApparitionHelper.isShootingOncePhase");
+                if (_resetGhostTarget == null || _chaseTimer == null || _chaseTimer.FieldType != typeof(float))
+                    missing.Add("GhostHelper.ResetGhostTarget/chaseTimer");
                 if (missing.Count > 0)
                     Plugin.Log.Error($"[GhostPlayer] ghost enemy members not found: {string.Join(", ", missing)} — those may throw every frame, or attack, while a remote player is their target");
                 if (patched > 0)
@@ -310,8 +312,8 @@ namespace SULFURTogether.Patches
             catch (Exception ex) { Plugin.Log.Error($"[GhostPlayer] ghost enemy patch failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
-        private static FieldInfo? _chosenPlayer, _throwDistance, _apparitionShootingOnce;
-        private static MethodInfo? _apparitionResetTarget;
+        private static FieldInfo? _chosenPlayer, _throwDistance, _apparitionShootingOnce, _chaseTimer;
+        private static MethodInfo? _resetGhostTarget;
         private static int _throwDistanceReads;
 
         private static bool TargetsStandIn(object helper)
@@ -334,8 +336,8 @@ namespace SULFURTogether.Patches
             try
             {
                 if (!TargetsStandIn(__instance)) return true;
-                if (_apparitionShootingOnce != null && _apparitionResetTarget != null && _apparitionShootingOnce.GetValue(__instance) is bool once && once)
-                    _apparitionResetTarget.Invoke(__instance, null);
+                if (_apparitionShootingOnce != null && _resetGhostTarget != null && _apparitionShootingOnce.GetValue(__instance) is bool once && once)
+                    _resetGhostTarget.Invoke(__instance, null);
                 return false;
             }
             catch { return true; }
@@ -360,10 +362,18 @@ namespace SULFURTogether.Patches
             }
         }
 
-        /// <summary>The Poltergeist's throw range: none while its target is a stand-in, so it never throws at one.</summary>
+        /// <summary>The Poltergeist's throw range: none while its target is a stand-in, so it never throws at one. Read
+        /// only while it holds an object, when its chase timer cannot end the chase; so a chase past that timer ends here,
+        /// with vanilla <c>ResetGhostTarget</c> (drops the object, and the closest player is picked again).</summary>
         private static float ThrowRangeFor(object helper, float range)
         {
-            try { return TargetsStandIn(helper) ? -1f : range; }
+            try
+            {
+                if (!TargetsStandIn(helper)) return range;
+                if (_resetGhostTarget != null && _chaseTimer != null && _chaseTimer.GetValue(helper) is float until && Time.time > until)
+                    _resetGhostTarget.Invoke(helper, null);
+                return -1f;
+            }
             catch { return range; }
         }
 

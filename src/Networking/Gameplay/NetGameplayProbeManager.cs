@@ -6746,7 +6746,11 @@ namespace SULFURTogether.Networking.Gameplay
                         ClientHostToLocalKeyByHostSpawnIndex.Remove(boundHostIdx);
                     _evictedStaleHostBindings++;
                     string why = boundToDead ? "bound to buried hostIdx" : "forward map disowned";
-                    ReleaseEnemyPuppet(pair.Key, $"stale orphan binding hostIdx={boundHostIdx} ({why}, dbEvicted={_evictedStaleHostBindings})");
+                    // GU111-9: an ambusher its spawner still holds back gets its AI from that spawner only.
+                    bool heldBack = AmbushSyncManager.IsHeldBackBySpawner(pair.Value.Npc);
+                    if (heldBack) _heldReleases++;
+                    ReleaseEnemyPuppet(pair.Key, $"stale orphan binding hostIdx={boundHostIdx} ({why}, dbEvicted={_evictedStaleHostBindings}{(heldBack ? ", held back by its spawner" : "")})",
+                        resumeLocalControl: !heldBack);
                     continue;
                 }
                 if (isHostBound)
