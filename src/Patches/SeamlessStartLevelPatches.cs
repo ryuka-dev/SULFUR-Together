@@ -103,13 +103,13 @@ namespace SULFURTogether.Patches
             }
         }
 
-        /// <summary>Only a linked HOST changes behaviour. Single player and clients keep vanilla timing.</summary>
+        /// <summary>Only a HOST changes behaviour. Single player and clients keep vanilla timing.</summary>
         private static bool ShouldHandOverEarly()
         {
             try
             {
                 if (!Plugin.Cfg.DisablePauseInMultiplayer.Value) return false;
-                return NetConfig.GetMode() == NetMode.Host && NetLinkState.HostLinked;
+                return NetConfig.GetMode() == NetMode.Host;
             }
             catch { return false; }
         }

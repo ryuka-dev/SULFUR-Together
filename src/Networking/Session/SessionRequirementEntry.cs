@@ -88,7 +88,7 @@ namespace SULFURTogether.Networking.Session
         }
 
         /// <summary>
-        /// Make a name safe to put in a text row or a toast. What is left is at most <see cref="MaxDisplayNameChars"/>
+        /// Make a peer's text safe to put in a text row or a toast. What is left is at most <paramref name="maxChars"/>
         /// characters of the Basic Multilingual Plane with:
         /// no control, format, private-use or unassigned characters (line breaks, bidirectional controls, zero-width
         /// characters); no characters that only look like a blank; every run of white space as one space; at most two
@@ -97,12 +97,12 @@ namespace SULFURTogether.Networking.Session
         /// placeholder braces. Characters outside the plane (surrogate pairs) are dropped.
         /// False when nothing visible is left.
         /// </summary>
-        public static bool TrySanitizeDisplayName(string? name, out string cleaned)
+        public static bool TrySanitizeDisplayName(string? name, out string cleaned, int maxChars = MaxDisplayNameChars)
         {
             cleaned = "";
             if (string.IsNullOrEmpty(name)) return false;
 
-            var sb = new StringBuilder(Math.Min(name!.Length, MaxDisplayNameChars));
+            var sb = new StringBuilder(Math.Min(name!.Length, maxChars));
             int marks = 0;
             bool pendingSpace = false;
             bool visible = false;
@@ -142,7 +142,7 @@ namespace SULFURTogether.Networking.Session
                 else marks = 0;
 
                 int needed = pendingSpace ? 2 : 1;
-                if (sb.Length + needed > MaxDisplayNameChars) break;
+                if (sb.Length + needed > maxChars) break;
                 if (pendingSpace) { sb.Append(' '); pendingSpace = false; }
                 sb.Append(c);
                 if (!mark) visible = true;

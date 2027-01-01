@@ -53,7 +53,6 @@ namespace SULFURTogether.UI
         private static SulfurButtonHandle _steamJoinHandle;
         private static SulfurTextHandle   _steamPendingInviteHandle;
         private static TMP_InputField     _steamIdInputField;
-        private static string             _autoFilledSteamId; // guards the pending-invite auto-fill to once per invite
 
         // FF-1: read-only session friendly-fire line (visible only while connected as a client).
         private static SulfurTextHandle   _ffSessionHandle;
@@ -106,6 +105,8 @@ namespace SULFURTogether.UI
         // Auto-save: signature of the drafts last persisted to config. The fields write only to the drafts on edit;
         // Tick persists them when this signature changes (a built-in ~0.4s debounce, no per-keystroke disk writes).
         private static string _lastSavedSig;
+        // INV-1: the Steam ID in the settings as this page last read or wrote it. An invite changes it from outside.
+        private static string? _knownSteamId;
 
         private static float _nextTick;
 
@@ -160,6 +161,7 @@ namespace SULFURTogether.UI
 
             try
             {
+                PickUpInvitedSteamId();
                 AutoSaveDrafts();
                 string status = StatusLine();
                 _statusHandle.SetText(status);
@@ -486,7 +488,8 @@ namespace SULFURTogether.UI
                 _joinFeedbackHandle.SetVisible(false);
                 return;
             }
-            _joinFeedbackHandle.SetText("⚠ " + err);
+            // The row does not wrap and cuts what does not fit: one sentence per line shows all of it.
+            _joinFeedbackHandle.SetText("⚠ " + err.Replace(". ", ".\n").Replace("。", "。\n").TrimEnd());
             _joinFeedbackHandle.SetColor(ErrorColor);
             _joinFeedbackHandle.SetVisible(true);
         }
@@ -512,8 +515,8 @@ namespace SULFURTogether.UI
         }
 
         /// <summary>STEAM-4: live state for the Steam block — availability line, local Steam ID, Invite/Join
-        /// button interactable state (mirrors the Direct-IP Create/Join mutual-exclusion), and the pending-invite
-        /// banner (a friend accepted a Steam invite — auto-fills the join field so one click accepts it).</summary>
+        /// button interactable state (mirrors the Direct-IP Create/Join mutual-exclusion), and the line about an
+        /// accepted invite that waits for a save (<see cref="SteamInviteJoin"/> carries invites out).</summary>
         private static void ApplySteamState()
         {
             bool available = SteamNetworkingSupportAvailable();
@@ -541,42 +544,13 @@ namespace SULFURTogether.UI
 
             if (_steamPendingInviteHandle != null)
             {
-                var pending = SteamRichPresenceJoin.PendingInviteHostId;
-                if (pending.HasValue && mode == NetMode.Off)
+                bool waiting = SteamInviteJoin.IsWaitingForSave;
+                if (waiting)
                 {
-                    string idText = pending.Value.m_SteamID.ToString();
-                    string friend = SteamRichPresenceJoin.PendingInviteFriendName;
-
-                    if (inGame && _autoFilledSteamId != idText)
-                    {
-                        // First time we've seen this exact invite while free to join (not already hosting/
-                        // connected) with a save loaded — accept it immediately, same as normal Steam
-                        // multiplayer UX (the friends-list "Accept" click IS the whole action, not a shortcut
-                        // to a field on a page the player has to remember to reopen). Tick() runs this every
-                        // 0.4s regardless of whether the connect page is currently on-screen, so this fires
-                        // even if the player is out in the game world when they accept.
-                        _autoFilledSteamId = idText;
-                        _draftSteamId = idText;
-                        if (_steamIdInputField != null) _steamIdInputField.text = idText;
-                        _steamPendingInviteHandle.SetText(string.IsNullOrEmpty(friend)
-                            ? CoopLoc.Get("connect.steam.joiningFriend", "Joining a Steam friend's game…")
-                            : CoopLoc.Format("connect.steam.joiningNamed", "Joining {name}'s SULFUR Together game…", ("name", friend)));
-                        _steamPendingInviteHandle.SetColor(OkColor);
-                        _steamPendingInviteHandle.SetVisible(true);
-                        JoinViaSteam(pending.Value, "steam-invite-auto-join");
-                    }
-                    else if (!inGame)
-                    {
-                        // No save loaded yet — can't join. Keep the banner up; the auto-fill guard above hasn't
-                        // latched yet, so this fires the auto-join itself the moment IsInGame() flips true.
-                        _steamPendingInviteHandle.SetText(string.IsNullOrEmpty(friend)
-                            ? CoopLoc.Get("connect.steam.invitedLoadSave", "A Steam friend invited you — load a save to join automatically.")
-                            : CoopLoc.Format("connect.steam.invitedLoadSaveNamed", "{name} invited you — load a save to join automatically.", ("name", friend)));
-                        _steamPendingInviteHandle.SetColor(OkColor);
-                        _steamPendingInviteHandle.SetVisible(true);
-                    }
+                    _steamPendingInviteHandle.SetText(SteamInviteJoin.WaitingForSaveText());
+                    _steamPendingInviteHandle.SetColor(OkColor);
                 }
-                else _steamPendingInviteHandle.SetVisible(false);
+                _steamPendingInviteHandle.SetVisible(waiting);
             }
         }
 
@@ -641,11 +615,7 @@ namespace SULFURTogether.UI
             _closeMenuOnJoinSuccess = true;
             SaveSettings();
             // The role is runtime-only now — Apply sets CoopConnection.CurrentMode; nothing is written to the .cfg.
-            CoopConnection.Apply(NetMode.Client, "ui-join"); // synchronously enters NetConnectFeedback.Connecting
-            // Link synchronously, before the (async) handshake. The host sends its current scene request on
-            // handshake, so the now-linked client's auto-follow then brings it into the host's scene — no
-            // separate follow trigger needed (a second one would double-load and corrupt the join; Log185).
-            NetLinkState.SetClientLinked(true, "ui-join");
+            CoopConnection.JoinDirect("ui-join"); // synchronously enters NetConnectFeedback.Connecting
             ApplyButtonStates();
             ApplyJoinFeedback();
         }
@@ -674,8 +644,8 @@ namespace SULFURTogether.UI
             ApplySteamState();
         }
 
-        /// <summary>STEAM-4: join a host via a pasted (or invite-auto-filled) Steam ID instead of a typed IP.
-        /// Mirrors <see cref="OnJoin"/> — same deferred menu-close-on-success, same client link timing.</summary>
+        /// <summary>STEAM-4: join a host by the Steam ID in the field instead of a typed IP. Mirrors
+        /// <see cref="OnJoin"/>: the same deferred menu-close-on-success.</summary>
         private static void OnJoinViaSteam()
         {
             if (!IsInGame()) return;
@@ -685,19 +655,9 @@ namespace SULFURTogether.UI
                 NetConnectFeedback.ReportError(CoopLoc.Get("connect.error.invalidSteamId", "Enter a valid Steam ID (numbers only) — or use Invite Friends / accept a Steam invite."));
                 return;
             }
-            JoinViaSteam(new CSteamID(steamId64), "ui-join-steam");
-        }
-
-        /// <summary>Shared by the manual "Join via Steam" button and the pending-invite auto-join in
-        /// <see cref="ApplySteamState"/> — same drafts-save/consume-pending/menu-close/link-timing sequence
-        /// either way, only the trigger differs.</summary>
-        private static void JoinViaSteam(CSteamID hostId, string reason)
-        {
-            Plugin.Cfg.LastSteamIdToJoin.Value = hostId.m_SteamID.ToString();
-            SteamRichPresenceJoin.ConsumePendingInvite();
             _closeMenuOnJoinSuccess = true;
-            CoopConnection.ApplySteamClient(hostId, reason);
-            NetLinkState.SetClientLinked(true, reason);
+            SaveSettings();
+            CoopConnection.JoinViaSteam(new CSteamID(steamId64), "ui-join-steam");
             ApplyButtonStates();
             ApplyJoinFeedback();
         }
@@ -720,11 +680,11 @@ namespace SULFURTogether.UI
             _draftKey     = Plugin.Cfg.ConnectionKey.Value;
             _draftSteamId = Plugin.Cfg.LastSteamIdToJoin.Value;
 
+            _knownSteamId = _draftSteamId;
+
             // UI-3d: auto-seed the name from Steam while it's still the generic default — SULFUR already knows the
             // persona name (it logs "playing as …" at startup). A name the player has personally set is left alone.
-            if ((string.IsNullOrWhiteSpace(_draftName) || _draftName == "Player")
-                && SteamIdentity.TryGetPersonaName(out var steamName))
-                _draftName = steamName;
+            _draftName = SteamIdentity.NameOrPersona(_draftName);
         }
 
         /// <summary>Persist the edited fields to config. Does NOT touch the connection or NetworkMode (the role
@@ -736,7 +696,17 @@ namespace SULFURTogether.UI
             if (int.TryParse(_draftPort, out var port) && port > 0 && port < 65536)
                 Plugin.Cfg.HostPort.Value = port;
             Plugin.Cfg.ConnectionKey.Value = _draftKey ?? "";
-            Plugin.Cfg.LastSteamIdToJoin.Value = _draftSteamId ?? "";
+            Plugin.Cfg.LastSteamIdToJoin.Value = _knownSteamId = _draftSteamId ?? "";
+        }
+
+        /// <summary>INV-1: an accepted invite writes the host's ID to the settings. Show it in the field of a page that is
+        /// open, before the next edit would save the old one over it.</summary>
+        private static void PickUpInvitedSteamId()
+        {
+            string current = Plugin.Cfg.LastSteamIdToJoin.Value ?? "";
+            if (current == _knownSteamId) return;
+            _knownSteamId = _draftSteamId = current;
+            if (_steamIdInputField != null) _steamIdInputField.text = current;
         }
 
         /// <summary>Identity of the current draft field values, used to detect edits for auto-save.</summary>
@@ -1161,21 +1131,7 @@ namespace SULFURTogether.UI
             catch (Exception e) { Plugin.Log?.Warn($"[CoopUi] open URL failed: {e.Message}"); }
         }
 
-        /// <summary>True when a save is loaded and the player is in a run (not the title screen). SULFUR runs all
-        /// gameplay — the hub and every generated level — inside one persistent Unity scene, <c>GameScene</c>
-        /// (loaded by the game's <c>LoadGameScene</c>); the title screen is its own <c>MainMenu</c> scene. The
-        /// active Unity scene is therefore the authoritative "is a save loaded" signal. (loadingMode is NOT: a
-        /// save loaded into the hub uses loadingMode=Menu, same as the title backdrop — Log189. PlayerUnit is
-        /// NOT either: the menu backdrop has one too.) Networking-independent, so the gate holds before connect.</summary>
-        private static bool IsInGame()
-        {
-            try
-            {
-                string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name ?? "";
-                return string.Equals(scene, "GameScene", StringComparison.OrdinalIgnoreCase);
-            }
-            catch { return false; }
-        }
+        private static bool IsInGame() => LocalWorld.SaveLoaded;
     }
 }
 #endif

@@ -45,7 +45,7 @@ SULFUR Together 已在 **1.5.0** 结束公开测试。主体流程可以从头�
 3. **加入：** 接受 Steam 邀请／粘贴房主 **Steam ID** 后点 **Join via Steam**，或填入房主的**地址 + 端口 + 连接密钥**再点 **Join game**。
 4. **Close room（房主）** ／ **Leave（客机）** 结束会话。
 
-设置随输入自动保存。快捷键：**Page Down** 链接并跟随房主，**Page Up** 取消链接回到单人。按键绑定与调试开关仍在 `BepInEx/config/com.ryuka.sulfur.together.cfg`，但连接设置由游戏内页面管理（存于 `coop.json`，不进外部配置管理器）。
+设置随输入自动保存。按键绑定与调试开关仍在 `BepInEx/config/com.ryuka.sulfur.together.cfg`，但连接设置由游戏内页面管理（存于 `coop.json`，不进外部配置管理器）。
 
 ## 从源码编译
 

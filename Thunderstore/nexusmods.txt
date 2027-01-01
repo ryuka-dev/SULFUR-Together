@@ -78,7 +78,7 @@ Co-op is hosted and joined [b]from inside a loaded save[/b] (not from the title 
 [/list]
 6. Use [b]Close room[/b] (host) or [b]Leave[/b] (client) to end the session.
 
-Your settings save automatically as you type. Quick keys still exist: [b]Page Down[/b] links/follows the host, [b]Page Up[/b] unlinks and returns you to solo play.
+Your settings save automatically as you type.
 
 [color=DodgerBlue][b]Features[/b][/color]
 
@@ -227,7 +227,7 @@ SULFUR Together 已结束公开测试，转为正式版：整套合作流程可�
 [/list]
 6. 用 [b]Close room（关闭房间，房主）[/b] 或 [b]Leave（离开，客机）[/b] 结束会话。
 
-设置会在你输入时自动保存。快捷键依然可用：[b]Page Down[/b] 链接并跟随房主，[b]Page Up[/b] 取消链接、回到单人游玩。
+设置会在你输入时自动保存。
 
 [color=DodgerBlue][b]功能一览[/b][/color]
 
@@ -372,7 +372,7 @@ Co-op は[b]セーブをロードした状態[/b]でホスト／参加します�
 [/list]
 6. [b]Close room（ホスト）[/b] または [b]Leave（クライアント）[/b] でセッションを終了します。
 
-入力した設定は自動保存されます。ショートカットも利用可能です：[b]Page Down[/b] でホストにリンクして追従、[b]Page Up[/b] でリンク解除してソロに戻ります。
+入力した設定は自動保存されます。
 
 [color=DodgerBlue][b]主な機能[/b][/color]
 

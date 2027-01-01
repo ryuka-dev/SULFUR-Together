@@ -7,8 +7,7 @@ using UnityEngine;
 namespace SULFURTogether.Networking
 {
     /// <summary>
-    /// Phase 2.6 manual client scene follow helper.
-    /// This runs only when the user presses the configured key. It is never automatic.
+    /// Phase 2.6: starts the load that takes this client into a requested scene, for NetClientLoadGate.
     /// It uses reflection so this phase stays tolerant to game updates and fails safely.
     /// </summary>
     internal static class NetManualSceneFollower

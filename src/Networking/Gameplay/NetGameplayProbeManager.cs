@@ -2003,6 +2003,9 @@ namespace SULFURTogether.Networking.Gameplay
         /// <summary>RM-1: the game is going back to the main menu (it stays Running while the level is destroyed).</summary>
         public static void NoteLeavingToMainMenu() => _leavingToMainMenu = true;
 
+        /// <summary>From the player's choice to go to the main menu until the next level load.</summary>
+        public static bool IsLeavingToMainMenu => _leavingToMainMenu;
+
         // HOST: units whose runtime spawn was broadcast in this level (Unity instance ids). A client mirrors such a unit
         // whatever the host's game state was when it spawned, so its removal is reported in every state too.
         private static readonly HashSet<int> _hostBroadcastRuntimeUnits = new HashSet<int>();

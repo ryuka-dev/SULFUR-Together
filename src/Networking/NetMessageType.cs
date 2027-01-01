@@ -534,5 +534,9 @@ namespace SULFURTogether.Networking
         /// <summary>GU111-9 client→host: the client's own player set off an ambush spawner; the host checks it and sets
         /// off its own — see AmbushSyncManager.</summary>
         ClientAmbushTrip        = 114,
+
+        /// <summary>LK-5 host→clients: the host closed the room. Never a message of its own: it is the data of the
+        /// disconnect, which tells a room that was closed from a connection that was lost.</summary>
+        SessionClosed           = 115,
     }
 }

@@ -8,6 +8,7 @@ namespace SULFURTogether.Patches
         {
             Plugin.Log.Info("[PatchBootstrap] Applying reverse probe patches...");
             ReverseProbePatches.Apply(harmony);
+            MainMenuExitPatches.Apply(harmony);         // LK-2 — going to the main menu leaves the session
             AwaitStartLevelPatches.Apply(harmony);
             SeamlessStartLevelPatches.Apply(harmony);   // NP-3 — must follow AWAIT-3 (shares its MoveNext seam)
             RangedShootProbePatches.Apply(harmony);     // FH-6 — split the TriggerShoot stall (diagnostic)

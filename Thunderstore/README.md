@@ -68,7 +68,7 @@ Co-op is hosted and joined **from inside a loaded save** (not from the title scr
    - **Direct IP:** enter the host's **address**, **port**, and **connection key**, then press **Join game**.
 6. Use **Close room** (host) or **Leave** (client) to end the session.
 
-Your settings save automatically as you type. Quick keys still exist: **Page Down** links/follows the host, **Page Up** unlinks and returns you to solo play.
+Your settings save automatically as you type.
 
 ### Features
 
@@ -203,7 +203,7 @@ SULFUR Together 已结束公开测试，转为正式版：整套合作流程可�
    - **直连 IP：** 填入房主的**地址**、**端口**和**连接密钥**，再点击 **Join game（加入游戏）**。
 6. 用 **Close room（关闭房间，房主）** 或 **Leave（离开，客机）** 结束会话。
 
-设置会在你输入时自动保存。快捷键依然可用：**Page Down** 链接并跟随房主，**Page Up** 取消链接、回到单人游玩。
+设置会在你输入时自动保存。
 
 ### 功能一览
 
@@ -334,7 +334,7 @@ Co-op は**セーブをロードした状態**でホスト／参加します（�
    - **ダイレクトIP：** ホストの**アドレス**・**ポート**・**接続キー**を入力し、**Join game（参加）** を押します。
 6. **Close room（ホスト）** または **Leave（クライアント）** でセッションを終了します。
 
-入力した設定は自動保存されます。ショートカットも利用可能です：**Page Down** でホストにリンクして追従、**Page Up** でリンク解除してソロに戻ります。
+入力した設定は自動保存されます。
 
 ### 主な機能
 

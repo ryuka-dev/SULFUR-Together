@@ -25,6 +25,7 @@ namespace SULFURTogether.Networking
 
         private static NetMode _mode = NetMode.Off;
         private static bool    _connectedToHost;
+        private static bool    _gotIn;             // the handshake with the host has completed at least once
         private static bool    _reentry;           // a host-driven (or manual) GoToLevel is executing
         private static State   _state = State.Idle;
         // JF-1: a host follow that arrived while this client was still generating a level; started once it is done.
@@ -137,12 +138,41 @@ namespace SULFURTogether.Networking
             }
         }
 
-        public static void UpdateNetState(NetMode mode, bool connectedToHost)
+        /// <param name="gotIn">The handshake with the host has completed at least once. Until then this is an attempt to
+        /// join, and the player's own loads stay its own: there is no host yet to hand them to.</param>
+        public static void UpdateNetState(NetMode mode, bool connectedToHost, bool gotIn)
         {
             lock (_lock)
             {
                 _mode = mode;
                 _connectedToHost = connectedToHost;
+                _gotIn = gotIn;
+            }
+        }
+
+        /// <summary>
+        /// LK-5: the load this gate is holding back for the host, for whoever ends the session to run once networking is
+        /// off; null when it holds none. The exit's trigger is used up, or the player is dead: dropped with the session,
+        /// that load would never come, and the player would stay behind a black screen.
+        /// </summary>
+        public static System.Action? TakeHeldLoad()
+        {
+            lock (_lock)
+            {
+                if (_mode != NetMode.Client || _state != State.Waiting) return null;
+                System.Action? load = null;
+                if (_pendingKind == PendingKind.DeathRespawn)
+                {
+                    NetHostSceneRequest respawn = LocalHubRespawnLocked();
+                    load = () => DoHubDeathLocalFallback(respawn);
+                }
+                else if (_clientInitiatedFallback != null)
+                {
+                    System.Action advance = _clientInitiatedFallback;
+                    load = () => DoClientInitiatedLocalFallback(advance);
+                }
+                if (load != null) Plugin.Log.Info($"[ClientLoadGate] the session ends while a load waits for the host; it will run locally target={_pendingChapter}:{_pendingLevel} kind={_pendingKind}");
+                return load;
             }
         }
 
@@ -158,6 +188,7 @@ namespace SULFURTogether.Networking
 
         private static void ResetLocked()
         {
+            _gotIn = false;
             _state = State.Idle;
             _deferredFollow = null;
             _deferredLoggedKey = "";
@@ -235,12 +266,12 @@ namespace SULFURTogether.Networking
                 catch { enabled = false; }
                 if (!enabled) { ClientLoadGateBypassedDisabled++; LogBypass(chapter, levelIndex, loadingMode, "disabled"); return false; }
 
-                // Phase 5.6-LK: only a LINKED client (联机状态 on) hands its loads to the host. An UNLINKED client
+                // Phase 5.6-LK: only a LINKED client hands its loads to the host. An UNLINKED client
                 // plays its own run — never intercept its loads so a half-done solo run is left completely untouched.
-                if (!NetLinkState.ClientLinked)
+                if (!NetLinkState.ClientLinked || !_gotIn)
                 {
                     ClientLoadGateBypassedPreserveLocalRun++;
-                    LogBypass(chapter, levelIndex, loadingMode, "not-linked-preserve-local-run");
+                    LogBypass(chapter, levelIndex, loadingMode, _gotIn ? "not-linked-preserve-local-run" : "not-in-yet-preserve-local-run");
                     return false;
                 }
 
@@ -271,7 +302,7 @@ namespace SULFURTogether.Networking
                 }
 
                 // Only the main menu (Menu loading mode = quitting the game) is never relayed — that is not a
-                // co-op destination, and returning to menu also resets 联机状态.
+                // co-op destination, and going there leaves the session (LK-2).
                 if (kind == LevelKind.Menu) { ClientLoadGateBypassedMenu++; LogBypass(chapter, levelIndex, loadingMode, "menu"); return false; }
 
                 // Phase 5.6-LK-P2 (Type A): map TYPE no longer decides whether a transition is POSSIBLE — a linked
@@ -360,7 +391,8 @@ namespace SULFURTogether.Networking
                 try { relay = Plugin.Cfg.EnableClientTransitionRelay.Value; } catch { relay = false; }
                 if (!allow) { reason = "disabled"; return false; }
                 if (!relay) { reason = "relay-disabled"; return false; }              // no transport to notify host
-                if (!NetLinkState.ClientLinked) { reason = "not-linked"; return false; } // Phase 5.6-LK: 联机状态 off
+                if (!NetLinkState.ClientLinked) { reason = "not-linked"; return false; }
+                if (!_gotIn) { reason = "not-in-yet"; return false; }
                 if (_state != State.Idle) { reason = "gate-busy-" + _state; alreadyPending = true; return false; }
 
                 // Phase 5.6-LK-P2 (Type A): relay the next level whatever its kind (the normal in-run advance is
@@ -468,7 +500,7 @@ namespace SULFURTogether.Networking
             bool menu = !hub && IsHubOrMenuTarget(req.ChapterName, req.LoadingMode, req.LevelIndex);
             bool combat = !hub && (IsCombatTarget(req.ChapterName, req.LoadingMode, req.LevelIndex)
                 || (req.HasLevelSeed && !menu));
-            bool joined = NetLinkState.ClientLinked; // Phase 5.6-LK: 联机状态 is the authority for following the host
+            bool joined = NetLinkState.ClientLinked; // Phase 5.6-LK: the link is the authority for following the host
 
             // Phase 5.6-DL P4: the death-respawn GATE (ShouldInterceptGoToLevel -> Waiting(DeathRespawn)) now owns
             // following the host AFTER a death — it converges on the host's current destination (hub or, if the
@@ -488,9 +520,6 @@ namespace SULFURTogether.Networking
                     {
                         SessionReturnSkippedNotJoined++;
                         Plugin.Log.Info($"[AutoFollow] skipped target={target} reason=not-joined-hub-request-waiting");
-                        // The player is connected but UNLINKED, sitting invisibly in their own hub instance —
-                        // tell them the link key exists (throttled; the deliberate no-hijack skip stays).
-                        SULFURTogether.UI.CoopToasts.NotifyLinkHint();
                         return;
                     }
 
@@ -589,8 +618,7 @@ namespace SULFURTogether.Networking
             }
 
             // Phase 5.4-A: the join policy decides whether an UNJOINED client may auto-take-over now. Once
-            // joined, this always allows (combat auto-follow / hub session-return continues). When skipped,
-            // the latest host request is preserved for a manual follow.
+            // joined, this always allows (combat auto-follow / hub session-return continues).
             // JF-1: never start a host-driven transition while this client is still between levels (a transition of
             // its own, or the previous host follow still generating). Two transitions at once let the first level's
             // ShowLevelNode finish during the second one's teardown: the game went Running with no local player and
@@ -699,7 +727,7 @@ namespace SULFURTogether.Networking
             }
 
             NetHostSceneRequest? req = null;
-            bool doHubDeathFallback = false;
+            NetHostSceneRequest? hubDeathFallback = null;
             bool doClientInitiatedFallback = false;
             System.Action? clientFallback = null;
             lock (_lock)
@@ -723,10 +751,10 @@ namespace SULFURTogether.Networking
                             _timedOut = true;
                             ClientLoadGateTimeouts++;
                             _state = State.HostDrivenInProgress; // block re-intercept while we invoke the fallback
-                            doHubDeathFallback = true;
+                            hubDeathFallback = LocalHubRespawnLocked();
                             Plugin.Log.Warn("[ClientLoadGate] timeout waiting host destination; falling back to local hub respawn");
                         }
-                        if (!doHubDeathFallback) return;
+                        if (hubDeathFallback == null) return;
                     }
                     else
                     {
@@ -772,25 +800,25 @@ namespace SULFURTogether.Networking
                 }
             }
 
-            if (doHubDeathFallback) { DoHubDeathLocalFallback(); return; }
+            if (hubDeathFallback != null) { DoHubDeathLocalFallback(hubDeathFallback); return; }
             if (doClientInitiatedFallback) { DoClientInitiatedLocalFallback(clientFallback); return; }
             TryStartHostDrivenGoToLevel(req!);
         }
 
         // Death-respawn timed out waiting for the host's hub seed — load the local hub (own seed) so the player
         // is never stuck on a loading screen. Last resort; the common all-players-down case follows the host hub.
-        private static void DoHubDeathLocalFallback()
+        private static NetHostSceneRequest LocalHubRespawnLocked() => new NetHostSceneRequest
         {
-            var req = new NetHostSceneRequest
-            {
-                ChapterName     = _pendingChapter,
-                LevelIndex      = _pendingLevel,
-                LoadingMode     = string.IsNullOrEmpty(_pendingLoadingMode) ? "Death" : _pendingLoadingMode,
-                SpawnIdentifier = string.IsNullOrEmpty(_pendingSpawn) ? "Respawn" : _pendingSpawn,
-                HasLevelSeed    = false, // own generation — last resort
-                AutoLoadAllowed = false,
-            };
+            ChapterName     = _pendingChapter,
+            LevelIndex      = _pendingLevel,
+            LoadingMode     = string.IsNullOrEmpty(_pendingLoadingMode) ? "Death" : _pendingLoadingMode,
+            SpawnIdentifier = string.IsNullOrEmpty(_pendingSpawn) ? "Respawn" : _pendingSpawn,
+            HasLevelSeed    = false, // own generation — last resort
+            AutoLoadAllowed = false,
+        };
 
+        private static void DoHubDeathLocalFallback(NetHostSceneRequest req)
+        {
             bool ok; string result;
             try { ok = NetManualSceneFollower.TryFollow(req, out result); }
             catch (System.Exception ex) { ok = false; result = ex.GetType().Name + ": " + ex.Message; }

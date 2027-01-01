@@ -34,6 +34,11 @@ namespace SULFURTogether.Networking
             return !string.IsNullOrWhiteSpace(_cachedName);
         }
 
+        /// <summary>The name to play under: the one the player set, or the Steam name while it is still the generic default.</summary>
+        public static string NameOrPersona(string configured)
+            => (string.IsNullOrWhiteSpace(configured) || configured == "Player") && TryGetPersonaName(out string persona)
+                ? persona : configured;
+
         private static string Resolve()
         {
             try

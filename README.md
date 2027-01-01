@@ -45,7 +45,7 @@ Co-op is hosted/joined from **inside a loaded save** (not the title screen):
 3. **Join:** accept a Steam invite / paste the host's **Steam ID** and press **Join via Steam**, or enter the host's **address + port + connection key** and press **Join game**.
 4. **Close room** (host) / **Leave** (client) ends the session.
 
-Settings auto-save as you type. Quick keys: **Page Down** links/follows the host, **Page Up** unlinks back to solo. Config for keybinds and diagnostic toggles still lives in `BepInEx/config/com.ryuka.sulfur.together.cfg`, but connection settings are owned by the in-game page (stored in `coop.json`, kept out of external config managers).
+Settings auto-save as you type. Config for keybinds and diagnostic toggles still lives in `BepInEx/config/com.ryuka.sulfur.together.cfg`, but connection settings are owned by the in-game page (stored in `coop.json`, kept out of external config managers).
 
 ## Building from source
 

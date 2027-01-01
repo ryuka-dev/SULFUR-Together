@@ -23,13 +23,9 @@ namespace SULFURTogether.Networking
         private static Callback<GameRichPresenceJoinRequested_t> _joinRequestedCallback;
         private static bool _callbackRegistered;
 
-        /// <summary>Fired when a friend accepts a Steam invite / clicks "Join Game" — carries the host's
-        /// CSteamID (parsed from our own connect string) and the inviting friend's persona name.</summary>
-        public static event Action<CSteamID, string> JoinRequested;
-
-        /// <summary>Latched by <see cref="OnJoinRequested"/> so the connect page can show "Join &lt;friend&gt;'s
-        /// game" even if it wasn't open when the invite was accepted (Steam can launch/foreground the game at
-        /// any time). Consumed via <see cref="ConsumePendingInvite"/>.</summary>
+        /// <summary>The invite the player accepted and nobody has carried out yet, set by <see cref="OnJoinRequested"/>
+        /// (Steam can raise it at any time). <see cref="SteamInviteJoin"/> acts on it; <see cref="ConsumePendingInvite"/>
+        /// ends it.</summary>
         public static CSteamID? PendingInviteHostId { get; private set; }
         public static string PendingInviteFriendName { get; private set; }
 
@@ -42,7 +38,36 @@ namespace SULFURTogether.Networking
         /// <summary>Registers the inbound-invite callback so a friend's invite is caught even if we never host
         /// ourselves this session (an invitee never calls <see cref="AdvertiseHosting"/>). Call once at startup
         /// (<c>Plugin.Awake</c>) alongside <c>SteamNetworkingSupport.IsAvailable</c> — cheap no-op if Steam isn't up.</summary>
-        public static void Initialize() => EnsureCallbackRegistered();
+        public static void Initialize()
+        {
+            EnsureCallbackRegistered();
+            ReadLaunchInvite();
+        }
+
+        /// <summary>For an invite accepted while the game was not running, Steam starts the game with the connect string on
+        /// its command line instead of raising the callback.</summary>
+        private static void ReadLaunchInvite()
+        {
+            try
+            {
+                foreach (string arg in Environment.GetCommandLineArgs())
+                {
+                    if (!TryParseHost(arg, out CSteamID hostId)) continue;
+                    Plugin.Log?.Info($"[SteamRichPresence] started for an invite — host={hostId.m_SteamID}");
+                    PendingInviteHostId = hostId;
+                    return;
+                }
+            }
+            catch (Exception ex) { Plugin.Log?.Info($"[SteamRichPresence] command line not read: {ex.Message}"); }
+        }
+
+        private static bool TryParseHost(string connect, out CSteamID hostId)
+        {
+            hostId = CSteamID.Nil;
+            if (!ulong.TryParse(connect, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong id)) return false;
+            hostId = new CSteamID(id);
+            return hostId.IsValid() && hostId.BIndividualAccount();
+        }
 
         /// <summary>Advertise this host as joinable via Steam's "connect" rich-presence key, and pop the overlay
         /// invite-friends dialog. Call once Steam hosting is enabled (see <c>CoopConnection.EnableSteamHosting</c>).</summary>
@@ -91,19 +116,16 @@ namespace SULFURTogether.Networking
         private static void OnJoinRequested(GameRichPresenceJoinRequested_t evt)
         {
             string connect = evt.m_rgchConnect;
-            if (string.IsNullOrWhiteSpace(connect) || !ulong.TryParse(connect, out ulong steamId64))
+            if (!TryParseHost(connect, out CSteamID hostId))
             {
                 Plugin.Log?.Info($"[SteamRichPresence] ignored join request with unparseable connect string '{connect}'.");
                 return;
             }
-            var hostId = new CSteamID(steamId64);
             string friendName = null;
             try { friendName = SteamFriends.GetFriendPersonaName(evt.m_steamIDFriend); } catch { /* cosmetic only */ }
-            Plugin.Log?.Info($"[SteamRichPresence] join requested — host={steamId64}, friend={friendName ?? "?"}");
+            Plugin.Log?.Info($"[SteamRichPresence] join requested — host={hostId.m_SteamID}, friend={friendName ?? "?"}");
             PendingInviteHostId = hostId;
             PendingInviteFriendName = friendName;
-            try { JoinRequested?.Invoke(hostId, friendName); }
-            catch (Exception ex) { Plugin.Log?.Warn($"[SteamRichPresence] JoinRequested handler threw: {ex.Message}"); }
         }
     }
 }

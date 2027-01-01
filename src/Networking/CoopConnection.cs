@@ -85,10 +85,14 @@ namespace SULFURTogether.Networking
             _requestedStop = null;
             Session.NetContentConsent.Clear();
 
+            System.Action? heldLoad = null;
             if (_service != null)
             {
-                try { _service.Stop(); }
+                heldLoad = NetClientLoadGate.TakeHeldLoad();
+                try { _service.Stop(roomCloses: mode != CurrentMode); }
                 catch (Exception ex) { Plugin.Log.Warn($"[CoopConn] stop during apply failed: {ex.Message}"); }
+                // The goodbye of a Steam link is still in the relay's own socket, which closes below.
+                SteamRelayBridge.Tick();
                 NetRunStateBridge.Attach(null);
                 NetGameplaySyncBridge.Attach(null);
                 _service = null;
@@ -106,6 +110,7 @@ namespace SULFURTogether.Networking
             SteamHostingEnabled = false;
             CurrentMode = NetMode.Off;
             _lastSignature = null;
+            heldLoad?.Invoke(); // LK-5: nobody leads this load any more
 
             if (mode == NetMode.Off)
             {
@@ -177,11 +182,46 @@ namespace SULFURTogether.Networking
                 _service = null;
                 CurrentMode = NetMode.Off;
                 _lastSignature = null;
-                NetConnectFeedback.ReportError(UI.CoopLoc.Format("connect.error.couldNotStart",
+                ReportFailure(UI.CoopLoc.Format("connect.error.couldNotStart",
                     "Could not start networking ({type}). The port may be in use or LiteNetLib is missing.",
                     ("type", ex.GetType().Name)));
                 Plugin.Log.Error($"[CoopConn] failed to start mode={mode} — LiteNetLib missing or socket error. ({ex.GetType().Name}: {ex.Message})");
             }
+        }
+
+        /// <summary>Join the host at the configured address. The one way in for a Direct-IP join.</summary>
+        public static void JoinDirect(string reason)
+        {
+            Apply(NetMode.Client, reason);
+            LinkJoiningClient(reason);
+        }
+
+        /// <summary>Join a host over Steam. The one way in for a Steam join, whether its ID was typed or came with an
+        /// invite (INV-1).</summary>
+        public static void JoinViaSteam(CSteamID hostId, string reason)
+        {
+            SteamRichPresenceJoin.ConsumePendingInvite();
+            Plugin.Cfg.LastSteamIdToJoin.Value = hostId.m_SteamID.ToString();
+            string name = SteamIdentity.NameOrPersona(Plugin.Cfg.PlayerName.Value);
+            if (name != Plugin.Cfg.PlayerName.Value) Plugin.Cfg.PlayerName.Value = name;
+            ApplySteamClient(hostId, reason);
+            LinkJoiningClient(reason);
+        }
+
+        // Link at once, before the (async) handshake. The host sends its current scene request on the handshake, so the
+        // linked client's auto-follow then brings it into the host's scene; no separate follow trigger is needed (a second
+        // one would double-load and corrupt the join; Log185). Not when the start failed: there is nothing to be linked to.
+        private static void LinkJoiningClient(string reason)
+        {
+            if (CurrentMode == NetMode.Client) NetLinkState.SetClientLinked(true, reason);
+        }
+
+        // A join, or a session, that ended for a reason the player has to know: on the connect page and as a toast, since
+        // the page need not be open. The toast does not depend on the join/leave notification preference.
+        private static void ReportFailure(string message)
+        {
+            NetConnectFeedback.ReportError(message);
+            UI.CoopToasts.NotifyImportant(message);
         }
 
         /// <summary>
@@ -191,12 +231,15 @@ namespace SULFURTogether.Networking
         /// local relay port instead of the configured HostAddress/HostPort. The Connection key still gates the
         /// handshake — same validation as Direct IP, untouched.
         /// </summary>
-        public static void ApplySteamClient(CSteamID hostId, string reason)
+        private static void ApplySteamClient(CSteamID hostId, string reason)
         {
             NetConnectFeedback.BeginAttempt();
             if (!SteamRelayBridge.StartJoining(hostId, out int localPort, out string error))
             {
-                NetConnectFeedback.ReportError(error ?? UI.CoopLoc.Get("connect.error.steamStart", "Could not start the Steam connection."));
+                Plugin.Log.Warn($"[CoopConn] Steam join not started: {error}");
+                ReportFailure(SteamNetworkingSupport.IsAvailable
+                    ? UI.CoopLoc.Get("connect.error.steamStart", "Could not start the Steam connection.")
+                    : UI.CoopLoc.Get("connect.error.steamUnavailable", "Steam is not available."));
                 return;
             }
             _pendingSteamJoinTarget = ("127.0.0.1", localPort, $"Steam ({hostId.m_SteamID})");
@@ -271,6 +314,35 @@ namespace SULFURTogether.Networking
         /// <summary>Stop networking and return to Off.</summary>
         public static void Stop(string reason) => Apply(NetMode.Off, reason);
 
+        /// <summary>A client that is, or was until its connection was lost, in the host's session: the handshake is done and
+        /// no decision about differing content (SR-4) is open. Before that it is an attempt to join.</summary>
+        internal static bool ClientGotIn => CurrentMode == NetMode.Client && _service?.HandshakeCompleted == true
+            && !Session.NetContentConsent.IsPending;
+
+        /// <summary>The game is closing: end networking, and nothing of the run any more.</summary>
+        internal static void Shutdown()
+        {
+            NetClientLoadGate.Reset(); // a load waiting for the host is not started while the game closes
+            Stop("plugin destroyed");
+        }
+
+        /// <summary>LK-2: the player has gone to the main menu, so the world this session was about is gone here. A client
+        /// leaves the session and is told how to come back.</summary>
+        internal static void OnLeftToMainMenu()
+        {
+            if (_service == null || CurrentMode != NetMode.Client) return;
+
+            bool wasInSession = ClientGotIn;
+            bool steam = SteamRelayBridge.IsClientActive; // read before the stop, which closes the relay
+            Stop("left-to-main-menu");
+            if (!wasInSession) return; // a join still under way is given up without a word about a session
+            UI.CoopToasts.NotifyImportant(UI.CoopLoc.Format("session.leftToMenu",
+                "You left the co-op session. To play together again, load a save and choose \"{button}\" on the SULFUR Together page.",
+                ("button", steam
+                    ? UI.CoopLoc.Get("connect.button.joinViaSteam", "Join via Steam")
+                    : UI.CoopLoc.Get("connect.button.join", "Join game"))));
+        }
+
         public static void Tick()
         {
             if (_requestedStop.HasValue)
@@ -280,15 +352,14 @@ namespace SULFURTogether.Networking
                 if (ReferenceEquals(stop.Service, _service))
                 {
                     Stop(stop.Reason);
-                    // After the stop, which clears the join feedback: the reason must outlive it. The toast does not
-                    // depend on the join/leave notification preference: the player has to learn why they are not in.
-                    NetConnectFeedback.ReportError(stop.PlayerMessage);
-                    UI.CoopToasts.NotifyImportant(stop.PlayerMessage);
+                    ReportFailure(stop.PlayerMessage); // after the stop, which clears the join feedback
                 }
             }
 
             // SR-4: carry out a decision about differing content, or notice that its prompt is gone.
             Session.NetContentConsent.Tick(UnityEngine.Time.realtimeSinceStartup, _service, OnContentDecision);
+
+            SteamInviteJoin.Tick(); // INV-1: an accepted invite, with or without a service running
 
             _service?.Tick();
             SteamRelayBridge.Tick(); // STEAM-2: pump the Steam<->loopback byte relay (no-op when neither role is active)
@@ -315,8 +386,7 @@ namespace SULFURTogether.Networking
                 : reason == "timeout"
                     ? UI.CoopLoc.Get("connect.error.consentTimeout", "Not joined: no decision was taken in time.")
                     : UI.CoopLoc.Get("connect.error.consentClosed", "Not joined: the page was closed before you decided.");
-            NetConnectFeedback.ReportError(message);
-            UI.CoopToasts.NotifyImportant(message);
+            ReportFailure(message);
         }
     }
 }

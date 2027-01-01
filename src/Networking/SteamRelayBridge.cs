@@ -46,6 +46,9 @@ namespace SULFURTogether.Networking
         public static bool IsHostingActive => _hostingActive;
         public static bool IsClientActive => _clientActive;
 
+        /// <summary>The host this client is joined or joining over Steam, 0 when it is not.</summary>
+        public static ulong ClientHostId => _clientActive ? _clientHostId.m_SteamID : 0UL;
+
         private static bool _initialized;
 
         /// <summary>Registers the inbound-session handler unconditionally, once, at startup (call from

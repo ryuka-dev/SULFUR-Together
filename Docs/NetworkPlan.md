@@ -397,7 +397,7 @@ Manual follow seed behavior:
 ## Phase 3.4.2 — Manual Follow Hotkey Safety
 
 - Root cause fixed: the previous default manual follow key `F6` conflicts with SULFUR's DevTools/F-key bindings. In testing, pressing F6 toggled `Player invulnerable state: DevTools`, causing invulnerability and non-consuming ammo symptoms after manual scene follow.
-- The default `ManualClientSceneFollowKey` is now `PageDown`. Existing configs using `F6` are migrated to `PageDown` on load.
+- The default `ManualClientSceneFollowKey` is now `PageDown`. Existing configs using `F6` are migrated to `PageDown` on load. _(The key was removed by LK-2; see [SceneTransitionAndLinkState.md](SceneTransitionAndLinkState.md) §5.)_
 - Runtime guard rejects all F-key manual follow shortcuts and logs a warning instead of executing follow input, preventing accidental DevTools/GodMode toggles.
 - This does not change seed authority, scene request, remote visual proxy, damage, inventory, enemy, or loot behavior.
 

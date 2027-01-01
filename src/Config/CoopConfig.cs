@@ -97,9 +97,6 @@ namespace SULFURTogether.Config
         public Fixed<bool>         EnableHostSceneRequestProtocol { get; }
         public Fixed<bool>         AutoSendHostSceneRequestOnDrift { get; }
         public Fixed<float>        HostSceneRequestIntervalSeconds { get; }
-        public Fixed<bool>         EnableManualClientSceneFollow  { get; }
-        public ConfigEntry<KeyboardShortcut> ManualClientSceneFollowKey { get; }
-        public Fixed<bool>         ManualClientSceneFollowRequiresHostRequest { get; }
 
         // ----- Phase 3.1 level seed authority ----- (functional: always on, release-hardcoded)
         public Fixed<bool>         EnableLevelSeedAuthority { get; }
@@ -135,24 +132,6 @@ namespace SULFURTogether.Config
         // client must NOT self-reload off the host's stale "I'm here" request (that diverged — Log147) — it relays
         // and waits for the host to RE-LEAD the reload so both regenerate together.
         public Fixed<bool>         EnableClientReloadInPlaceRelay { get; }
-
-        // Phase 5.6-LK: explicit "联机状态 / Online-Linked state". The master switch for whether the mod's
-        // multiplayer behavior is active. CLIENT default OFF — the player presses ManualClientSceneFollowKey
-        // (PageDown) to LINK (join + follow the host), and ClientUnlinkKey (PageUp) to UNLINK and go back to
-        // playing their own run independently. While linked the client forwards ALL of its own (non-host) map
-        // switches to the host so the host leads everyone. HOST default ON (debug-friendly) — when off the host
-        // acts single-player (no broadcasts, ignores client relays). HostLinkToggleKey toggles it.
-        public ConfigEntry<bool>   ClientLinkedByDefault { get; }
-        // Hardcoded ON: the host's multiplayer master switch must default to broadcasting, otherwise a joining
-        // client never receives the host's scene request and cannot auto-follow (SendHostSceneRequest bails when
-        // !HostLinked) — a silent, easy-to-hit trap when the .cfg value was left/toggled off. Still toggleable
-        // in-game with HostLinkToggleKey; removed from the .cfg so a stale/off value can't break joining.
-        public Fixed<bool>         HostLinkedByDefault { get; }
-        public ConfigEntry<KeyboardShortcut> ClientUnlinkKey { get; }
-        public ConfigEntry<KeyboardShortcut> HostLinkToggleKey { get; }
-
-        // ----- Phase 5.4-A client join flow -----
-        public ConfigEntry<string> ClientJoinMode { get; }
 
         // ----- Phase 5.4-E Boss encounter authority (release-hardcoded) -----
         public Fixed<bool>         EnableBossEncounterSync { get; }
@@ -704,12 +683,6 @@ namespace SULFURTogether.Config
             AutoSendHostSceneRequestOnDrift = new Fixed<bool>(true);
             HostSceneRequestIntervalSeconds = new Fixed<float>(10f);
 
-            // manual scene follow keybind only.
-            EnableManualClientSceneFollow = new Fixed<bool>(true);
-            ManualClientSceneFollowKey = cfg.Bind("NetworkSceneAuthority", "ManualClientSceneFollowKey", new KeyboardShortcut(KeyCode.PageDown),
-                "Client-only manual follow key. Press this after receiving HostSceneRequest to attempt local GoToLevel. Avoid F1-F12 because SULFUR's DevTools/F-key bindings may toggle invulnerability or other debug states.");
-            ManualClientSceneFollowRequiresHostRequest = new Fixed<bool>(true);
-
             // Phase 3.1 level seed authority — functional: scene equality is always seed-strict (release-hardcoded).
             EnableLevelSeedAuthority = new Fixed<bool>(true);
             RequireSameLevelSeedForSceneMatch = new Fixed<bool>(true);
@@ -737,16 +710,6 @@ namespace SULFURTogether.Config
             AllowClientInitiatedLevelLoad = new Fixed<bool>(true);
             ClientInitiatedLoadTimeoutSeconds = new Fixed<float>(15f);
             EnableClientReloadInPlaceRelay = new Fixed<bool>(true);
-            ClientLinkedByDefault = cfg.Bind("NetworkSceneAuthority", "ClientLinkedByDefault", false,
-                "联机状态: whether the CLIENT starts LINKED (joining/following the host). Default false so an in-progress solo run is never hijacked — the player presses ManualClientSceneFollowKey (PageDown) to link and ClientUnlinkKey to unlink.");
-            // Hardcoded ON (retired from .cfg): the host always starts broadcasting so a joining client can
-            // auto-follow. Off would silence the host's scene requests → client can't join. Toggle in-game with
-            // HostLinkToggleKey if a temporary single-player host is needed.
-            HostLinkedByDefault = new Fixed<bool>(true);
-            ClientUnlinkKey = cfg.Bind("NetworkSceneAuthority", "ClientUnlinkKey", new KeyboardShortcut(KeyCode.PageUp),
-                "Client only: key to LEAVE 联机状态 (stop following/relaying and play the local run independently). PageDown links, this unlinks.");
-            HostLinkToggleKey = cfg.Bind("NetworkSceneAuthority", "HostLinkToggleKey", new KeyboardShortcut(KeyCode.PageDown),
-                "Host only: key to TOGGLE 联机状态 (mod multiplayer on/off).");
 
             // Phase 5.4-E: host-authoritative Boss encounter start (functional, hardcoded).
             EnableBossEncounterSync = new Fixed<bool>(true);
@@ -1038,13 +1001,6 @@ namespace SULFURTogether.Config
             RemoteBodyDepthBias = new Fixed<float>(0.0f);
             RemoteNameSize = new Fixed<float>(0.03f);
             RemoteNameHeight = new Fixed<float>(0.45f);
-
-            // Phase 5.4-A: how a Client decides to join the Host. Default only auto-joins from a safe state
-            // (Hub/Menu/SafeZone) so a player's own combat run or level-transition save is never hijacked.
-            ClientJoinMode = cfg.Bind("NetworkSceneAuthority", "ClientJoinMode", "AutoJoinFromHubOnly",
-                new ConfigDescription(
-                    "Client join policy. ManualOnly: never auto-join (use the manual follow key). AutoJoinFromHubOnly: auto-join/auto-follow only when the Client is in Hub/Menu/SafeZone; preserve any in-progress local combat/transition run. AskBeforeLeavingLocalRun: like AutoJoinFromHubOnly but logs a manual-confirm hint when not in a hub. ForceAutoJoin: always auto-join (test only; warns). Once joined, combat auto-follow to the Host's next level always continues regardless of this mode.",
-                    new AcceptableValueList<string>("ManualOnly", "AutoJoinFromHubOnly", "AskBeforeLeavingLocalRun", "ForceAutoJoin")));
 
             // Phase 5.3-M P1: automatic scene follow + lightweight load barrier (functional, hardcoded).
             EnableAutoFollowHostSceneRequest = new Fixed<bool>(true);

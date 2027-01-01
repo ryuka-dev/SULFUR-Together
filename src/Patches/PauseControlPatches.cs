@@ -334,7 +334,7 @@ namespace SULFURTogether.Patches
                 switch (NetConfig.GetMode())
                 {
                     case NetMode.Client: return NetLinkState.ClientLinked;
-                    case NetMode.Host:   return NetLinkState.HostLinked;
+                    case NetMode.Host:   return true;
                     default:             return false; // Off = single-player, keep normal pause
                 }
             }

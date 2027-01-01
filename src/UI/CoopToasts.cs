@@ -3,7 +3,7 @@ using System;
 namespace SULFURTogether.UI
 {
     /// <summary>
-    /// In-game co-op notifications (a player joins/leaves, link state changes) shown as brief toasts
+    /// In-game co-op notifications (a player joins/leaves, a session ends) shown as brief toasts
     /// through SULFUR Native UI Lib's toast surface.
     ///
     /// The lib is a soft dependency resolved by reflection at startup (see <c>Plugin.WireCoopUi</c>):
@@ -15,11 +15,16 @@ namespace SULFURTogether.UI
     /// </summary>
     internal static class CoopToasts
     {
-        // (title, message) → SulfurToastApi.Show(title, message). Null until wired / when the lib is absent.
-        private static Action<string, string> _show;
+        // (title, message, seconds) → SulfurToastApi.Show; 0 = the lib's own duration. Null until wired / when the lib
+        // is absent.
+        private static Action<string, string, float> _show;
+
+        // A session that ended is often told over a fade to black and a menu that is still loading: the lib's default
+        // (4 s) is mostly gone by the time the player can read it.
+        private const float ImportantSeconds = 10f;
 
         /// <summary>Assign the resolved toast seam. Null is allowed (lib absent → log-only).</summary>
-        public static void Wire(Action<string, string> showToast) => _show = showToast;
+        public static void Wire(Action<string, string, float> showToast) => _show = showToast;
 
         /// <summary>A toast can actually be shown (the UI Lib's toast surface is wired), not only logged.</summary>
         public static bool CanShow => _show != null;
@@ -62,30 +67,9 @@ namespace SULFURTogether.UI
                 respectPreference: false);
 
         /// <summary>A message the player must not miss whatever their join/leave notification preference is: why a
-        /// join was given up, or that another player's content differs from theirs.</summary>
-        public static void NotifyImportant(string message) => Notify(null, message, respectPreference: false);
-
-        private static float _nextLinkHintAt;
-
-        /// <summary>
-        /// Link hint: an UNLINKED client received a followable host target and the auto-follow skipped it
-        /// (联机状态 off). The skip itself is deliberate — a solo run must never be hijacked — but it is silent:
-        /// a first-time joiner sits invisibly in their own same-named hub instance (different seed hides the
-        /// remote visuals) with no clue the link key exists. Surface the key. Throttled so the periodic host
-        /// re-broadcasts don't spam; gated by the normal toast preference.
-        /// </summary>
-        public static void NotifyLinkHint()
-        {
-            // SR-4: while the join waits for a decision on the connect page the link key does nothing; do not point at it.
-            if (Networking.Session.NetContentConsent.IsPending) return;
-            float now = UnityEngine.Time.realtimeSinceStartup;
-            if (now < _nextLinkHintAt) return;
-            _nextLinkHintAt = now + 90f;
-            string key = "PageDown";
-            try { key = Plugin.Cfg.ManualClientSceneFollowKey.Value.MainKey.ToString(); } catch { }
-            Notify(null, CoopLoc.Format("link.pressToJoin", "You're not in the host's world yet — press [{key}] to join",
-                ("key", key)));
-        }
+        /// join was given up, or that another player's content differs from theirs. Stays up longer than the others.</summary>
+        public static void NotifyImportant(string message)
+            => Notify(null, message, respectPreference: false, seconds: ImportantSeconds);
 
         /// <summary>
         /// Show a co-op toast (and always log the event). No-op when <c>EnableCoopToasts</c> is off.
@@ -98,7 +82,7 @@ namespace SULFURTogether.UI
         /// local <c>EnableCoopToasts</c> join/leave preference is off (session-setting announcements — see
         /// <see cref="NotifySessionSetting"/>).
         /// </summary>
-        private static void Notify(string title, string message, bool respectPreference)
+        private static void Notify(string title, string message, bool respectPreference, float seconds = 0f)
         {
             if (string.IsNullOrEmpty(message)) return;
 
@@ -114,7 +98,7 @@ namespace SULFURTogether.UI
             // Always log so the event is observable even without the UI Lib installed.
             Plugin.Log?.Info($"[CoopToast] {heading}: {message}");
 
-            try { _show?.Invoke(heading, message); }
+            try { _show?.Invoke(heading, message, seconds); }
             catch (Exception e) { Plugin.Log?.Warn($"[CoopToast] toast show failed: {e.Message}"); }
         }
     }

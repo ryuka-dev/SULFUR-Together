@@ -271,9 +271,6 @@ namespace SULFURTogether.Patches
             PatchAllOverloads(harmony, t, "StartLevelRoutineGraph", prefix: Pre(nameof(GM_StartLevelRoutineGraph_Pre)));
             TryPatch(harmony, t, "CompleteLevel", Pre(nameof(GM_CompleteLevel_Pre)), null);
             TryPatch(harmony, t, "ClearLevel",    Pre(nameof(GM_ClearLevel_Pre)),    null);
-            // Phase 5.6-LK-P3: returning to the actual main menu (separate MainMenu.unity scene) resets the
-            // client's 联机状态 so a re-entered save starts unlinked.
-            TryPatch(harmony, t, "GoToMainMenu",  Pre(nameof(GM_GoToMainMenu_Pre)),  null);
             TryPatch(harmony, t, "PlayerDied",    Pre(nameof(GM_PlayerDied_Pre)),    null);
             // AWAIT-1: the canonical entry/exit of the press-to-continue window (level generated, player has not
             // entered yet). Diagnostic only — NetAwaitStartLevel reads the game's flag directly, it never mirrors it.
@@ -424,9 +421,8 @@ namespace SULFURTogether.Patches
 
                 // NOTE: ChurchHub (the in-game hub / safe zone) usually loads with loadingMode=Menu (a level exit,
                 // the end of the game and Endless use Normal, a death uses Death), so "menu" is
-                // NOT a main-menu signal — the 联机状态 reset on save re-entry is hooked on GoToMainMenu instead
-                // (which loads the separate MainMenu.unity scene). Keying it here wrongly unlinked the client on
-                // every hub follow.
+                // NOT a main-menu signal — MainMenuExitPatches hooks GoToMainMenu instead (which loads the separate
+                // MainMenu.unity scene). Keying it here wrongly unlinked the client on every hub follow.
 
                 // Phase 5.6-LK-P2 (Type B): latch the host's transition (its own F3/GoToLevel or a relay-led one)
                 // so concurrent client relays defer instead of double-generating. Cleared at finalized snapshot.
@@ -694,17 +690,6 @@ namespace SULFURTogether.Patches
                 finally { NetClientLoadGate.EndHostDrivenLoad(); }
             }
             catch (Exception ex) { Log.Error($"[ClientLoadGate] local GoToLevel fallback failed: {ex.Message}"); }
-        }
-        // Phase 5.6-LK-P3: the real "return to main menu" (loads MainMenu.unity). Reset the client's 联机状态 to
-        // its default so re-entering a save afterwards starts unlinked (not yanked to the host).
-        private static void GM_GoToMainMenu_Pre(object __instance)
-        {
-            try
-            {
-                if (NetClientLoadGate.CurrentMode == NetMode.Client)
-                    NetLinkState.ResetClientToDefault("returned-to-main-menu");
-            }
-            catch (Exception ex) { Log.Error($"[LinkState] GoToMainMenu reset failed: {ex.Message}"); }
         }
         private static void GM_ClearLevel_Pre(object __instance)
         {

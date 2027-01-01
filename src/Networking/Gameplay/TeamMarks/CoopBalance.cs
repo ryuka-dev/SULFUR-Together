@@ -48,17 +48,12 @@ namespace SULFURTogether.Networking.Gameplay.TeamMarks
                 source = "offline";
             else if (NetGameplaySyncBridge.IsHost)
             {
-                if (!NetLinkState.HostLinked)
-                    source = "host playing on its own";
-                else
-                {
-                    int players = NetGameplaySyncBridge.CountPlayersWithHost(_prevChapter, _prevLevel, chapter, levelIndex);
-                    if (NetSessionSettings.EnemyHealthBoostEnabled)
-                        health = players >= 3 ? ThreePlusPlayerHealthFactor : players >= 2 ? TwoPlayerHealthFactor : 1f;
-                    if (NetSessionSettings.EnemyMutationBoostEnabled && players >= 2)
-                        mutation = MutationChanceFactor;
-                    source = $"host players={players}";
-                }
+                int players = NetGameplaySyncBridge.CountPlayersWithHost(_prevChapter, _prevLevel, chapter, levelIndex);
+                if (NetSessionSettings.EnemyHealthBoostEnabled)
+                    health = players >= 3 ? ThreePlusPlayerHealthFactor : players >= 2 ? TwoPlayerHealthFactor : 1f;
+                if (NetSessionSettings.EnemyMutationBoostEnabled && players >= 2)
+                    mutation = MutationChanceFactor;
+                source = $"host players={players}";
                 Remember(chapter, levelIndex, health, mutation);
             }
             else if (NetClientLoadGate.TryGetLatestHostRequest(out var req) && req != null

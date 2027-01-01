@@ -49,7 +49,6 @@ namespace SULFURTogether.Networking
         private bool _enemyStateSnapshotPacketClampWarningShown;
         private int   _playerVisualSequence;
         private int   _enemyStateSnapshotSequence;
-        private bool  _manualFollowKeyWarningShown;
         // Item ids per peer link (Session.NetItemIdSeam): a peer has a policy from its handshake until it leaves.
         private readonly Session.NetItemIdSeam _itemIds = new Session.NetItemIdSeam();
         // SR-3: what each compared peer's content looked like next to this machine's (host: per client; client: the host
@@ -60,9 +59,22 @@ namespace SULFURTogether.Networking
         private Session.SessionRequirementEntry[] _presentedRequirements = Array.Empty<Session.SessionRequirementEntry>();
         // SR-4 (client): the host's player name from the handshake, for the message shown once the player decided to join.
         private string _hostDisplayName = "";
-        // SR-3 (client): the join is being given up. Nothing more is processed from the host; CoopConnection stops this
-        // service on its next tick (never from inside the network poll that noticed the reason).
-        private bool _abortingJoin;
+        /// <summary>A client whose handshake with the host completed at least once since this service started. Until
+        /// then this is an attempt to join, not a session that can be interrupted and resumed.</summary>
+        internal bool HandshakeCompleted { get; private set; }
+
+        /// <summary>A client whose link to the host is up right now.</summary>
+        internal bool IsConnectedToHost => _hostPeer != null;
+
+        // LK-5 (client): a host that took the connection and never answers the handshake. Generous: it may be in the middle
+        // of a level load.
+        private const float HandshakeAnswerSeconds = 30f;
+        private float _hostPeerSince;
+
+        // SR-3 (client): the join is being given up, or the host has closed the room. Nothing more is processed from the
+        // host; CoopConnection stops this service on its next tick (never from inside the network poll that noticed the
+        // reason).
+        private bool _endingAsClient;
         // Phase 4.4.0-O3-B: Host world roster
         private float _lastWorldRosterSendTime;
         private int   _lastWorldRosterSentRevision = -1;
@@ -86,7 +98,8 @@ namespace SULFURTogether.Networking
             _itemIds.ClearAll();
             _contentComparisons.Clear();
             _presentedRequirements = Array.Empty<Session.SessionRequirementEntry>();
-            _abortingJoin = false;
+            _endingAsClient = false;
+            HandshakeCompleted = false;
             _clients.Clear();
             _hostPeer = null;
             _lastPingTime = 0f;
@@ -106,11 +119,10 @@ namespace SULFURTogether.Networking
             _snapshotChunkSplit = 0;
             _snapshotChunkTooLargeRejected = 0;
             _snapshotChunkSendFailed = 0;
-            _manualFollowKeyWarningShown = false;
             NetLoadBarrier.Reset();
             NetClientJoinFlow.Reset();
             Vote.CoopVoteManager.Reset(); // VOTE-1: no stale vote carries into a fresh session
-            NetLinkState.InitFromConfig();
+            NetLinkState.Reset();
             Gameplay.Boss.NetBossEncounterManager.Reset();
             Gameplay.Boss.BossDynamicSpawnManifest.Reset();
             Gameplay.TeamMarks.TeamMarkManager.Reset();
@@ -156,8 +168,6 @@ namespace SULFURTogether.Networking
                     NetLogger.Info("[SceneAuthority] Client will treat host scene metadata as authoritative (warning-only).");
                 if (Plugin.Cfg.EnableHostSceneRequestProtocol.Value)
                     NetLogger.Info("[SceneRequest] ClientSceneAck/Refused protocol enabled (reply-only; no auto-load).");
-                if (Plugin.Cfg.EnableManualClientSceneFollow.Value)
-                    NetLogger.Info($"[SceneFollow] Manual client scene follow enabled. Press {Plugin.Cfg.ManualClientSceneFollowKey.Value} after HostSceneRequest.");
                 if (Plugin.Cfg.EnableLevelSeedAuthority.Value)
                     NetLogger.Info("[LevelSeed] Client will compare host level seed when known.");
                 if (Plugin.Cfg.EnableRemotePlayerVisualProxy.Value)
@@ -213,12 +223,19 @@ namespace SULFURTogether.Networking
             return rows;
         }
 
-        public void Stop()
+        /// <param name="roomCloses">LK-5 (host): the room is gone for good, and the clients are told so. False when the
+        /// host only restarts its networking: the clients then see an interruption and come back by themselves.</param>
+        public void Stop(bool roomCloses = true)
         {
             // WID-6: before anything of the session goes (the local peer id lives in _runStates): the synced pickups go
             // back to being single objects of this world (host) or leave it (client).
             if (_mode == NetMode.Host) Gameplay.WorldPickupManager.OnHostingEnded(LocalPeerId);
             else if (_mode == NetMode.Client) Gameplay.WorldPickupManager.OnHostLinkEnded(LocalPeerId);
+            if (_mode == NetMode.Host && roomCloses && _net != null)
+            {
+                var w = NetMessage.For(NetMessageType.SessionClosed);
+                _net.DisconnectAll(w.Data, 0, w.Length);
+            }
             _net?.Stop();
             _net      = null;
             _listener = null;
@@ -247,7 +264,6 @@ namespace SULFURTogether.Networking
             _lastEnemyStateSnapshotSendErrorLogTime = 0f;
             _enemyStateSnapshotPacketClampWarningShown = false;
             _enemyStateSnapshotSequence = 0;
-            _manualFollowKeyWarningShown = false;
             _lastWorldRosterSendTime = 0f;
             _lastWorldRosterSentRevision = -1;
             _clients.Clear();
@@ -289,11 +305,10 @@ namespace SULFURTogether.Networking
             CoopDevAuthority.TickReassert(Now()); // DEV-1: keep GameManager.DeveloperMode pinned to the session decision
             Vote.CoopVoteManager.HostTick(Now());  // VOTE-1: drive the tally clock (host) ...
             Vote.CoopVoteManager.TickInput(Now()); // ... and read Y/N casts (both roles)
-            NetClientLoadGate.UpdateNetState(_mode, _hostPeer != null);
+            NetClientLoadGate.UpdateNetState(_mode, _hostPeer != null, HandshakeCompleted);
             NetClientLoadGate.Tick();
             HandleClientLoadGateRequestTimer();
             HandleClientReconnectTimer();
-            HandleManualClientSceneFollowInput();
             HandlePingTimer();
             HandleLevelSeedPollTimer();
             HandleRunStateTimer();
@@ -462,8 +477,9 @@ namespace SULFURTogether.Networking
             // (10 attempts × 0.5s). The first attempt then died mid-negotiation and the 5s reconnect backoff made
             // even a healthy Steam join take ~10s (Log464). Widen the window for a Steam target so the same
             // connect request simply rides through the negotiation and completes the moment the tunnel opens.
-            // Direct IP keeps the default (a dead LAN target should fail fast).
-            _net.MaxConnectAttempts = (_connectTargetOverride?.SteamRelay ?? false) ? 30 : 10;
+            // Direct IP gets 10 s: a host in the middle of a level load does not answer, and since LK-3 a first attempt that
+            // finds nobody ends the join.
+            _net.MaxConnectAttempts = (_connectTargetOverride?.SteamRelay ?? false) ? 30 : 20;
 
             _net.Connect(address, port, Plugin.Cfg.ConnectionKey.Value);
 
@@ -476,10 +492,15 @@ namespace SULFURTogether.Networking
         private void HandleClientReconnectTimer()
         {
             if (_mode != NetMode.Client || _net == null) return;
-            if (_abortingJoin) return; // the service is about to be stopped
+            if (_endingAsClient) return; // the service is about to be stopped
+            float now = Now();
+            if (_hostPeer != null && !HandshakeCompleted && now - _hostPeerSince > HandshakeAnswerSeconds)
+            {
+                EndAsClient(_hostPeer, "handshake-unanswered", UnreachableText());
+                return;
+            }
             if (_hostPeer != null || _clientConnectInProgress) return;
 
-            float now = Now();
             if (now < _nextClientReconnectTime) return;
 
             _nextClientReconnectTime = now + 5f;
@@ -4771,6 +4792,7 @@ namespace SULFURTogether.Networking
             else
             {
                 _hostPeer = peer;
+                _hostPeerSince = Now();
                 _clientConnectInProgress = false;
                 _nextClientReconnectTime = 0f;
                 NetLogger.Info($"[Net] Connected to host at {peer.Address} — sending HandshakeRequest");
@@ -4786,7 +4808,7 @@ namespace SULFURTogether.Networking
 
         private void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod method)
         {
-            if (_abortingJoin) return; // SR-3: this join was given up; whatever else the host sent is not acted on
+            if (_endingAsClient) return; // SR-3: this join was given up; whatever else the host sent is not acted on
             try
             {
                 TouchPeer(peer);
@@ -4803,10 +4825,7 @@ namespace SULFURTogether.Networking
                         break;
 
                     case NetMessageType.HandshakeRejected:
-                        string rejectReason = reader.GetString();
-                        NetLogger.Info($"[Net] Handshake rejected: {rejectReason}");
-                        NetConnectFeedback.ReportError(UI.CoopLoc.Format("connect.error.hostRejected", "Host rejected: {reason}", ("reason", rejectReason)));
-                        peer.Disconnect();
+                        OnJoinRejected(peer, reader);
                         break;
 
                     case NetMessageType.Ping:
@@ -5345,7 +5364,7 @@ namespace SULFURTogether.Networking
                 || !Session.HostRoomToken.IsValid(data.RoomToken)
                 || !Session.SessionRequirementBlockCodec.TryDecode(data.RequirementBlock, out var hostRequirements))
             {
-                AbortClientJoin(peer, "bad-session-data", UI.CoopLoc.Get("connect.error.badSessionData",
+                EndAsClient(peer, "bad-session-data", UI.CoopLoc.Get("connect.error.badSessionData",
                     "Not joined: the host sent session data this version cannot read."));
                 return;
             }
@@ -5365,7 +5384,7 @@ namespace SULFURTogether.Networking
                     awaitDecision = true;
                 else
                 {
-                    AbortClientJoin(peer, "content-differs-no-prompt", UI.CoopLoc.Format("connect.error.contentDiffers",
+                    EndAsClient(peer, "content-differs-no-prompt", UI.CoopLoc.Format("connect.error.contentDiffers",
                         "Not joined: your content differs from the host's ({list}). Open the SULFUR Together page and join from there to see the differences and decide.",
                         ("list", Session.SessionDifferenceText.ForPlayer(comparison))));
                     return;
@@ -5391,6 +5410,7 @@ namespace SULFURTogether.Networking
                 _contentComparisons[Session.NetItemIdSeam.HostLink] = comparison;
                 _peerIds[peer] = data.HostPeerId;
                 _runStates.SetLocalIdentity(local.PeerId, local.PlayerName);
+                HandshakeCompleted = true;
 
                 NetLogger.Info("[Net] Handshake accepted by host — session established");
                 NetLogger.Info($"[Session] Local session assigned: id={local.PeerId} slot={local.Slot} name='{local.PlayerName}'");
@@ -5399,10 +5419,10 @@ namespace SULFURTogether.Networking
                 _hostDisplayName = data.HostPlayerName;
                 if (awaitDecision)
                 {
-                    // Connected and not linked, exactly like a player who has not pressed the link key: the client stays
-                    // in its own world and the link to the host already withholds the differing content's ids. The join
-                    // is neither reported as connected nor announced until the player decides.
-                    NetLinkState.SetClientLinked(false, "content-consent", announce: false);
+                    // Connected and not linked: the client stays in its own world and the link to the host already
+                    // withholds the differing content's ids. The join is neither reported as connected nor announced
+                    // until the player decides.
+                    NetLinkState.SetClientLinked(false, "content-consent");
                     Session.NetContentConsent.Begin(this, data.RoomToken, data.HostPlayerName, comparison, Now());
                     NetLogger.Info("[SessionReq] waiting for the player's decision on the connect page");
                 }
@@ -5425,32 +5445,43 @@ namespace SULFURTogether.Networking
         /// </summary>
         internal void OnContentConsentAccepted()
         {
-            if (_mode != NetMode.Client || _abortingJoin) return;
+            if (_mode != NetMode.Client || _endingAsClient) return;
             if (_hostPeer == null || !_peerIds.ContainsKey(_hostPeer))
             {
-                AbortClientJoin(_hostPeer, "consent-link-lost", UI.CoopLoc.Get("connect.error.consentLinkLost",
+                EndAsClient(_hostPeer, "consent-link-lost", UI.CoopLoc.Get("connect.error.consentLinkLost",
                     "Not joined: the connection closed before you decided."));
                 return;
             }
             NetLogger.Info("[SessionReq] the player chose to join; linking and asking the host for its scene");
-            // Not announced as a link change: "Connected to" below is the one message for a completed join.
-            NetLinkState.SetClientLinked(true, "content-consent-accepted", announce: false);
+            NetLinkState.SetClientLinked(true, "content-consent-accepted");
             UI.CoopToasts.Notify(UI.CoopLoc.Format("toast.connectedTo", "Connected to {host}", ("host", _hostDisplayName)));
             NetConnectFeedback.ReportConnected();
             SendClientHostGenerationInputRequest(0);
         }
 
+        /// <summary>LK-3 (client): the host turned this player away and said why. The same answer would come again, so the
+        /// join ends here instead of being retried.</summary>
+        private void OnJoinRejected(NetPeer peer, NetDataReader reason)
+        {
+            string text = reason.TryGetString(out string raw)
+                && Session.SessionRequirementLimits.TrySanitizeDisplayName(raw, out string cleaned, MaxRejectReasonChars) ? cleaned : "?";
+            NetLogger.Info($"[Net] Handshake rejected: {text}");
+            EndAsClient(peer, "host-rejected", UI.CoopLoc.Format("connect.error.hostRejected", "Host rejected: {reason}", ("reason", text)));
+        }
+
+        private const int MaxRejectReasonChars = 160;
+
         /// <summary>
-        /// SR-3 (client): give up joining this host. The link is closed at once, so the host sees the player leave, and
+        /// SR-3, LK-5 (client): give up joining this host, or leave a room it closed. The link is closed at once, so the host sees the player leave, and
         /// nothing more from it is acted on. Stopping the service itself is left to <see cref="CoopConnection"/> on its
         /// next tick: this runs inside the network poll, which must not tear down the socket it is reading.
         /// <paramref name="playerMessage"/> is what the connect page and a toast tell the player.
         /// </summary>
-        private void AbortClientJoin(NetPeer? peer, string reason, string playerMessage)
+        private void EndAsClient(NetPeer? peer, string reason, string playerMessage)
         {
-            if (_mode != NetMode.Client || _abortingJoin) return;
-            _abortingJoin = true;
-            NetLogger.Info($"[Net] Join aborted (reason={reason})");
+            if (_mode != NetMode.Client || _endingAsClient) return;
+            _endingAsClient = true;
+            NetLogger.Info($"[Net] Client {(HandshakeCompleted ? "session ended" : "join given up")} (reason={reason})");
             try { peer?.Disconnect(); }
             catch (Exception ex) { NetLogger.Warn($"[Net] disconnect on abort failed: {ex.Message}"); }
             CoopConnection.RequestStop(this, reason, playerMessage);
@@ -5518,191 +5549,6 @@ namespace SULFURTogether.Networking
                 NetLogger.Debug(stateNotice);
         }
 
-        // ---- Phase 2.6 manual client scene follow ----
-
-        private void HandleManualClientSceneFollowInput()
-        {
-            if (_net == null) return;
-            if (!Plugin.Cfg.EnableHostSceneRequestProtocol.Value) return;
-
-            // Phase 5.6-LK: Host toggles its 联机状态 (mod multiplayer on/off).
-            if (_mode == NetMode.Host)
-            {
-                try
-                {
-                    var hk = Plugin.Cfg.HostLinkToggleKey.Value;
-                    if (!IsUnsafeManualFollowKey(hk.MainKey) && hk.IsDown())
-                        NetLinkState.ToggleHost("host key");
-                }
-                catch (Exception ex) { NetLogger.Warn($"[LinkState] host toggle key check failed: {ex.Message}"); }
-                return;
-            }
-
-            if (_mode != NetMode.Client || _hostPeer == null) return;
-            if (!Plugin.Cfg.EnableManualClientSceneFollow.Value) return;
-
-            // Phase 5.6-LK: PageUp UNLINKS — leave 联机状态 and play the local run independently.
-            try
-            {
-                var uk = Plugin.Cfg.ClientUnlinkKey.Value;
-                if (!IsUnsafeManualFollowKey(uk.MainKey) && uk.IsDown())
-                {
-                    NetLinkState.SetClientLinked(false, "user-unlink-key");
-                    return;
-                }
-            }
-            catch (Exception ex) { NetLogger.Warn($"[LinkState] unlink key check failed: {ex.Message}"); }
-
-            try
-            {
-                var shortcut = Plugin.Cfg.ManualClientSceneFollowKey.Value;
-                if (IsUnsafeManualFollowKey(shortcut.MainKey))
-                {
-                    if (!_manualFollowKeyWarningShown)
-                    {
-                        _manualFollowKeyWarningShown = true;
-                        NetLogger.Warn($"[SceneFollow] Manual follow key '{shortcut}' is reserved by SULFUR DevTools/F-key bindings and is ignored to avoid toggling invulnerability. Change NetworkSceneAuthority.ManualClientSceneFollowKey to PageDown or another non-F-key.");
-                    }
-                    return;
-                }
-
-                if (!shortcut.IsDown()) return;
-            }
-            catch (Exception ex)
-            {
-                NetLogger.Warn($"[SceneFollow] Manual follow key check failed: {ex.Message}");
-                return;
-            }
-
-            // SR-4: while the join waits for the player's decision about differing content, the link key does nothing.
-            // The manual follow below does not check the link state when a host request is cached, so it is stopped here.
-            if (Session.NetContentConsent.IsPending)
-            {
-                NetLogger.Info("[SceneFollow] link key ignored: the join waits for a decision on the connect page");
-                return;
-            }
-
-            // Phase 5.6-LK: PageDown LINKS — enter 联机状态 then follow the host.
-            NetLinkState.SetClientLinked(true, "user-link-key");
-            AttemptManualClientSceneFollow();
-        }
-
-        private static bool IsUnsafeManualFollowKey(KeyCode key)
-        {
-            // SULFUR binds several F-keys to DevTools features. F6 was observed toggling
-            // Player invulnerability / GodMode, which then caused infinite ammo and no-damage behavior.
-            // Treat all F-keys as reserved for this early co-op prototype.
-            return key >= KeyCode.F1 && key <= KeyCode.F15;
-        }
-
-        private void AttemptManualClientSceneFollow()
-        {
-            if (_mode != NetMode.Client || _hostPeer == null) return;
-
-            if (!_sceneRequests.HasLastHostRequestTarget(out var request))
-            {
-                // Phase 5.6-LK-P5: the host only broadcasts a HostSceneRequest on scene-NAME drift, so when both
-                // players sit in the SAME-named hub (ChurchHub) with different instance seeds it never sends one,
-                // and the client could never join from a safe zone. A LINKED client has explicitly asked to join,
-                // so fall back to the host's RUN STATE (which carries the host's hub scene + seed) directly even
-                // when ManualClientSceneFollowRequiresHostRequest is set.
-                if (Plugin.Cfg.ManualClientSceneFollowRequiresHostRequest.Value && !NetLinkState.ClientLinked)
-                {
-                    NetLogger.Info("[SceneFollow] Manual follow ignored: no HostSceneRequest has been received yet.");
-                    return;
-                }
-
-                if (!_runStates.TryGetRemote("host", out var hostState) || !hostState.HasLevel)
-                {
-                    NetLogger.Info("[SceneFollow] Manual follow ignored: no host run state target is known.");
-                    return;
-                }
-
-                NetLogger.Info($"[SceneFollow] Manual follow using host run state (no HostSceneRequest; linked={NetLinkState.ClientLinked}) target={hostState.ChapterName}:{hostState.LevelIndex} seed={(hostState.HasLevelSeed ? hostState.LevelSeed.ToString() : "?")}");
-
-                request = new NetHostSceneRequest
-                {
-                    RequestId       = "manual-host-state-" + (int)(Now() * 1000f),
-                    HostPeerId      = string.IsNullOrWhiteSpace(hostState.PeerId) ? "host" : hostState.PeerId,
-                    HostPlayerName  = hostState.PlayerName,
-                    ChapterName     = hostState.ChapterName,
-                    LevelIndex      = hostState.LevelIndex,
-                    LoadingMode     = hostState.LoadingMode,
-                    SpawnIdentifier = hostState.SpawnIdentifier,
-                    HostGameState   = hostState.GameState,
-                    HasLevelSeed    = hostState.HasLevelSeed,
-                    LevelSeed       = hostState.LevelSeed,
-                    LevelGenerator  = hostState.LevelGenerator,
-                    HostRevision    = hostState.Revision,
-                    Reason          = "ManualFollowHostRunState",
-                    AutoLoadAllowed = false,
-                };
-            }
-
-            // Phase 5.6-DL P2: refuse a STALE manual follow. After an all-players-down the host returns to the
-            // hub, but the client may still have the PRE-DEATH combat request cached as its "last host request".
-            // Following it on a key press double-loads (combat level then hub) and corrupts the player spawn —
-            // the player unit unbinds and only the camera is controllable. If the host's CURRENT known run state
-            // has moved away from the cached request's scene, the cached request is stale: refuse and let the hub
-            // session-return auto-follow bring the client to the host's actual location.
-            if (request.HasTargetScene
-                && _runStates.TryGetRemote("host", out var currentHostState) && currentHostState.HasLevel
-                && !NetSceneName.SameScene(currentHostState.ChapterName, currentHostState.LevelIndex, request.ChapterName, request.LevelIndex))
-            {
-                NetLogger.Info($"[SceneFollow] Manual follow refused: cached host request target={request.TargetSceneKey()} is stale (host now at {currentHostState.ChapterName}:{currentHostState.LevelIndex}); auto-follow will reconcile.");
-                return;
-            }
-
-            if (_runStates.LocalState.HasLevel
-                && request.HasTargetScene
-                && NetSceneName.SameScene(_runStates.LocalState.ChapterName, _runStates.LocalState.LevelIndex, request.ChapterName, request.LevelIndex)
-                && (!Plugin.Cfg.RequireSameLevelSeedForSceneMatch.Value || (request.HasLevelSeed && _runStates.LocalState.HasLevelSeed && request.LevelSeed == _runStates.LocalState.LevelSeed)))
-            {
-                var already = _sceneRequests.BuildClientResponse(
-                    request,
-                    _runStates.LocalState,
-                    _runStates.LocalState.PeerId,
-                    Plugin.Cfg.PlayerName.Value,
-                    "Manual follow skipped; client is already in requested host scene.",
-                    "Arrived");
-                SendClientSceneResponse(_hostPeer, already, ack: true);
-                return;
-            }
-
-            _sceneRequests.RecordManualFollowAttempt(request);
-            NetLogger.Info($"[SceneFollow] Manual follow requested by user: {request.ToCompactString()}");
-
-            if (NetManualSceneFollower.TryFollow(request, out var result))
-            {
-                NetLogger.Info($"[SceneFollow] {result}");
-                // Phase 5.4-A P0-D: manual follow is an explicit user action — never blocked by ClientJoinMode.
-                // The session is marked joined when the resulting local GoToLevel confirms the target scene.
-                NetLogger.Info($"[JoinFlow] manual follow confirmed target={request.TargetSceneKey()} graph={(string.IsNullOrEmpty(request.GraphName) ? "?" : request.GraphName)} preserving-local-run=false");
-
-                var response = _sceneRequests.BuildClientResponse(
-                    request,
-                    _runStates.LocalState,
-                    _runStates.LocalState.PeerId,
-                    Plugin.Cfg.PlayerName.Value,
-                    "Manual scene follow invoked; waiting for local GoToLevel/RunState update.",
-                    "FollowInvoked");
-                SendClientSceneResponse(_hostPeer, response, ack: response.IsInTargetScene);
-            }
-            else
-            {
-                NetLogger.Warn($"[SceneFollow] Manual follow failed: {result}");
-
-                var response = _sceneRequests.BuildClientResponse(
-                    request,
-                    _runStates.LocalState,
-                    _runStates.LocalState.PeerId,
-                    Plugin.Cfg.PlayerName.Value,
-                    "Manual scene follow failed: " + result,
-                    "Refused");
-                SendClientSceneResponse(_hostPeer, response, ack: false);
-            }
-        }
-
         // ---- Phase 2.5 host-scene request protocol skeleton ----
 
         private void SendHostSceneRequestsForDriftedClients()
@@ -5746,8 +5592,6 @@ namespace SULFURTogether.Networking
 
         private void SendHostSceneRequest(NetPeer peer, NetHostSceneRequest request)
         {
-            // Phase 5.6-LK: when the host's 联机状态 is off it acts single-player — broadcast no scene changes.
-            if (_mode == NetMode.Host && !NetLinkState.HostLinked) return;
             try
             {
                 // Classify the request's target using BOTH chapter and graph. Hubs/safezones (ChurchHub,
@@ -6000,13 +5844,6 @@ namespace SULFURTogether.Networking
 
             string peerId = _peerIds.TryGetValue(peer, out var mapped) ? mapped : peer.Address.ToString();
 
-            // Phase 5.6-LK: the host honors client relays only while its own 联机状态 is on (mod multiplayer active).
-            if (!NetLinkState.HostLinked)
-            {
-                NetLogger.Info($"[TransitionRelay] ignore from {peerId}: host multiplayer (联机状态) is off");
-                return;
-            }
-
             if (string.IsNullOrWhiteSpace(chapter) || level < 0)
             {
                 NetLogger.Warn($"[TransitionRelay] reject from {peerId}: bad target {chapter}:{level}");
@@ -6021,7 +5858,7 @@ namespace SULFURTogether.Networking
             }
 
             // Phase 5.6-LK: NO same-scene guard anymore. A relay only ever comes from a LINKED client (its gate
-            // relays only while 联机状态 is on), and a linked client explicitly leads the host wherever it goes —
+            // relays only while it is linked), and a linked client explicitly leads the host wherever it goes —
             // including F3 jumps, returning to a safe zone, or a scene the host is not currently in. Just note it.
             bool clientInHostScene = NetSceneName.SameScene(host.ChapterName, host.LevelIndex, clientChapter, clientLevel);
             if (!clientInHostScene)
@@ -6813,8 +6650,8 @@ namespace SULFURTogether.Networking
             NetLogger.Info($"[Net] Rejecting peer {peer.Address}: {reason}");
             var w = NetMessage.For(NetMessageType.HandshakeRejected);
             w.Put(reason);
-            peer.Send(w, DeliveryMethod.ReliableOrdered);
-            peer.Disconnect();
+            // LK-3: the reason travels in the disconnect itself. A message queued just before a disconnect is never sent.
+            peer.Disconnect(w);
             _clients.Remove(peer);
             if (_peerIds.TryGetValue(peer, out var peerId))
             {
@@ -6832,9 +6669,24 @@ namespace SULFURTogether.Networking
             }
         }
 
+        // Asked before the join is ended: ending it closes the Steam relay that tells the two kinds of join apart.
+        private static string UnreachableText() => SteamRelayBridge.IsClientActive
+            ? UI.CoopLoc.Format("connect.error.steamUnreachable",
+                "Connection failed — the host does not answer on Steam. Their co-op room must be open, with \"{button}\" chosen in it.",
+                ("button", UI.CoopLoc.Get("connect.button.inviteFriends", "Invite Friends via Steam")))
+            : UI.CoopLoc.Get("connect.error.unreachable",
+                "Connection failed — host unreachable. Check the address, port and that the host is up.");
+
         private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
         {
-            NetLogger.Info($"[Net] Peer disconnected: {peer.Address} reason={info.Reason}");
+            // What the other side said as it hung up, if anything.
+            var said = info.AdditionalData;
+            var parting = said != null && said.AvailableBytes > 0 ? (NetMessageType)said.GetByte() : default(NetMessageType?);
+            // LK-5: the room this player was in is gone, as opposed to a connection that was lost.
+            bool roomClosed = _mode == NetMode.Client && peer == _hostPeer && parting == NetMessageType.SessionClosed
+                && HandshakeCompleted && !Session.NetContentConsent.IsPending;
+
+            NetLogger.Info($"[Net] Peer disconnected: {peer.Address} reason={info.Reason}{(parting.HasValue ? " said=" + parting : "")}");
             _clients.Remove(peer);
 
             if (_peerIds.TryGetValue(peer, out var peerId))
@@ -6859,7 +6711,7 @@ namespace SULFURTogether.Networking
                 _peerIds.Remove(peer);
                 if (_mode == NetMode.Host) { _itemIds.Clear(peerId); _contentComparisons.Remove(peerId); }
                 NetLogger.Info($"[Session] Peer left: id={peerId}");
-                UI.CoopToasts.Notify(_mode == NetMode.Host
+                if (!roomClosed) UI.CoopToasts.Notify(_mode == NetMode.Host
                     ? UI.CoopLoc.Format("toast.playerLeft", "{name} left", ("name", leftName))
                     : UI.CoopLoc.Get("toast.disconnectedFromHost", "Disconnected from host"));
             }
@@ -6883,14 +6735,32 @@ namespace SULFURTogether.Networking
 
                 _clientConnectInProgress = false;
                 _nextClientReconnectTime = Now() + 5f;
+                if (_endingAsClient) return; // the join was given up and its reason is on the way to the player
 
-                if (info.Reason == DisconnectReason.ConnectionFailed)
+                if (parting == NetMessageType.HandshakeRejected)
                 {
-                    NetConnectFeedback.ReportError(UI.CoopLoc.Get("connect.error.unreachable", "Connection failed — host unreachable. Check the address, port and that the host is up."));
-                    NetLogger.Info("[Net] Client will retry connection in 5 seconds");
+                    OnJoinRejected(peer, said!);
+                    return;
                 }
-                else
-                    NetLogger.Info("[Net] Client reconnect scheduled in 5 seconds");
+                if (roomClosed)
+                {
+                    EndAsClient(peer, "host-closed-room", UI.CoopLoc.Get("session.hostClosedRoom",
+                        "The host closed the co-op room. You are playing on your own now."));
+                    return;
+                }
+
+                // LK-3: an attempt that never got in ends here, and the player can press Join again at once. Only a session
+                // that was interrupted is worth resuming by itself: the host's game may be restarting or its line may be down.
+                if (!HandshakeCompleted)
+                {
+                    if (info.Reason == DisconnectReason.RemoteConnectionClose || info.Reason == DisconnectReason.ConnectionRejected)
+                        EndAsClient(peer, "host-closed-" + info.Reason, UI.CoopLoc.Get("connect.error.hostClosed",
+                            "Not joined: the host closed the connection. Its mod version, game version or connection key may differ from yours."));
+                    else
+                        EndAsClient(peer, "unreachable-" + info.Reason, UnreachableText());
+                    return;
+                }
+                NetLogger.Info("[Net] Client reconnect scheduled in 5 seconds");
             }
         }
 

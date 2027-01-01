@@ -50,7 +50,7 @@ while your inventory is open).
 ## Fix — `src/Patches/PauseControlPatches.cs` (gate `DisablePauseInMultiplayer`, default ON)
 
 `SuppressPause()` = a co-op session is active for this instance:
-`mode==Client → NetLinkState.ClientLinked`, `mode==Host → NetLinkState.HostLinked`, `Off → false`
+`mode==Client → NetLinkState.ClientLinked`, `mode==Host → true`, `Off → false`
 (single-player keeps normal pause).
 
 1. **Prefix `GameManager.ModifyGamePauseState`** — when `state==true` and `SuppressPause()` and the

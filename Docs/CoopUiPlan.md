@@ -50,7 +50,7 @@ All three are dependency-free static entry points in namespace `Ryuka.Sulfur.Nat
 
 - Config: `NetworkMode` (Off/Host/Client), `HostAddress`, `HostPort`, `PlayerName`,
   `ConnectionKey` (all `[Network]` in `CoopConfig.cs`).
-- `NetLinkState` — client linked (PageDown) / host on (toggle). Single source of truth, has
+- `NetLinkState` — client linked. Single source of truth (joining sets it, leaving clears it since LK-2), has
   `FormatStatus()`.
 - `NetService.OnPeerConnected` / `OnPeerDisconnected` + `NetSessionManager` (peer list, names, slots) →
   feed join/leave events.
@@ -259,8 +259,8 @@ preference.
 
 ### Room control
 - **[ Close co-op world ]** — soft: the host stops sharing the world / leading, **socket stays up, players
-  stay connected** — the host-side equivalent of the link toggle. Maps to `NetLinkState.SetHostLinked(false)`
-  (mechanism already exists).
+  stay connected**. Never built, and dropped with LK-2: a connected player who does not follow is the state that
+  left people stranded.
 - **[ Close room ]** — hard: tear down the network/handshake entirely (everyone disconnects). Maps to
   `CoopConnection.Stop` (already exists).
 
@@ -279,8 +279,7 @@ preference.
 
 - **Notification toggle** — one toggle only: "Show player join/leave notifications" (`EnableCoopToasts`).
   The separate "co-op notifications" label was redundant and is dropped.
-- **Two-level shutdown** — *Close co-op world* = `NetLinkState.SetHostLinked(false)` (soft, keep socket);
-  *Close room* = `CoopConnection.Stop` (hard, drop socket). Both mechanisms already exist.
+- **One shutdown** — *Close room* = `CoopConnection.Stop`. The softer *Close co-op world* was dropped (LK-2).
 - **Deferred features are not built now** — they get a paper trail here (§7) and the UI shows them as
   placeholders (greyed / "coming soon"); the UI must not pretend a feature exists when its netcode doesn't.
 - **Build order** — the **UI lib live-update handles (§8) come first**; the target page (§5) is reworked on

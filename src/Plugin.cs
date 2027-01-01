@@ -64,7 +64,6 @@ namespace SULFURTogether
                 Log.Info($"[Config] EnableRunStateNegotiation={Cfg.EnableRunStateNegotiation.Value} | RunStateBroadcastIntervalSeconds={Cfg.RunStateBroadcastIntervalSeconds.Value} | WarnOnRunStateMismatch={Cfg.WarnOnRunStateMismatch.Value}");
                 Log.Info($"[Config] EnableHostSceneAuthority={Cfg.EnableHostSceneAuthority.Value} | WarnOnClientSceneDrift={Cfg.WarnOnClientSceneDrift.Value}");
                 Log.Info($"[Config] EnableHostSceneRequestProtocol={Cfg.EnableHostSceneRequestProtocol.Value} | AutoSendHostSceneRequestOnDrift={Cfg.AutoSendHostSceneRequestOnDrift.Value} | HostSceneRequestIntervalSeconds={Cfg.HostSceneRequestIntervalSeconds.Value}");
-                Log.Info($"[Config] EnableManualClientSceneFollow={Cfg.EnableManualClientSceneFollow.Value} | ManualClientSceneFollowKey={Cfg.ManualClientSceneFollowKey.Value} | ManualClientSceneFollowRequiresHostRequest={Cfg.ManualClientSceneFollowRequiresHostRequest.Value}");
                 Log.Info($"[Config] EnableLevelSeedAuthority={Cfg.EnableLevelSeedAuthority.Value} | RequireSameLevelSeedForSceneMatch={Cfg.RequireSameLevelSeedForSceneMatch.Value} | ApplyHostLevelSeedOnManualFollow={Cfg.ApplyHostLevelSeedOnManualFollow.Value} | HideRemoteVisualWhenLevelSeedMismatch={Cfg.HideRemoteVisualWhenLevelSeedMismatch.Value}");
                 Log.Info($"[Config] EnableRemotePlayerVisualProxy={Cfg.EnableRemotePlayerVisualProxy.Value} | RemotePlayerTransformSendRateHz={Cfg.RemotePlayerTransformSendRateHz.Value} | RemotePlayerVisualTimeoutSeconds={Cfg.RemotePlayerVisualTimeoutSeconds.Value} | RemotePlayerVisualInterpolationSpeed={Cfg.RemotePlayerVisualInterpolationSpeed.Value} | RemotePlayerVisualSnapDistance={Cfg.RemotePlayerVisualSnapDistance.Value}");
                 Log.Info($"[Config] EnableGameplayEntityProbe={Cfg.EnableGameplayEntityProbe.Value} | GameplayEntityProbeSummaryIntervalSeconds={Cfg.GameplayEntityProbeSummaryIntervalSeconds.Value} | LogGameplayEntitySpawn={Cfg.LogGameplayEntitySpawn.Value} | LogGameplayEntityDamage={Cfg.LogGameplayEntityDamage.Value} | LogGameplayEntityDeath={Cfg.LogGameplayEntityDeath.Value} | RequireStableSceneAndSeedForGameplayProbe={Cfg.RequireStableSceneAndSeedForGameplayProbe.Value}");
@@ -112,11 +111,11 @@ namespace SULFURTogether
                 // Toast surface (UI Lib 0.9.0) — shared by LD-2c wait toasts and UI-1 co-op event toasts.
                 // Optional — absent → toasts are logged only.
                 var toastType = AccessTools.TypeByName("Ryuka.Sulfur.NativeUI.SulfurToastApi");
-                var showToast = toastType == null ? null : AccessTools.Method(toastType, "Show", new[] { typeof(string), typeof(string) });
+                var showToast = toastType == null ? null : AccessTools.Method(toastType, "Show", new[] { typeof(string), typeof(string), typeof(float) });
                 if (showToast != null)
                 {
-                    Action<string, string> toast = (title, msg) => showToast.Invoke(null, new object[] { title, msg });
-                    ArenaLockdownManager.ShowToast = toast;
+                    Action<string, string, float> toast = (title, msg, seconds) => showToast.Invoke(null, new object[] { title, msg, seconds });
+                    ArenaLockdownManager.ShowToast = (title, msg) => toast(title, msg, 0f);
                     CoopToasts.Wire(toast);
                     Log.Info("[CoopUi] toasts wired to SULFUR Native UI Lib (SulfurToastApi).");
                 }
@@ -208,7 +207,7 @@ namespace SULFURTogether
             try { UI.RunStatsOverlay.RunStatsOverlayManager.Shutdown(); } catch { /* never block plugin teardown */ }
             try { UI.DownedRescueOverlay.DownedRescueOverlayManager.Shutdown(); } catch { /* never block plugin teardown */ }
             try { UI.VoteOverlay.VoteOverlayManager.Shutdown(); } catch { /* never block plugin teardown */ }
-            CoopConnection.Stop("plugin destroyed");
+            CoopConnection.Shutdown();
         }
     }
 }

@@ -65,16 +65,23 @@ State machine: `Idle → Waiting → HostDrivenInProgress`. `PendingKind`: `Comb
 
 ---
 
-## 5. 联机状态 / Link state — `NetLinkState` (the current top-level model)
+## 5. 联机状态 / Link state — `NetLinkState` and the session's life
 
-Explicit, user-controlled state that is **the single authority** for whether the mod's multiplayer behaviour is active. It supersedes the older implicit `SessionJoinedHost` latch and `ClientJoinMode` heuristics (those still exist but are fully subordinate: linked → always follow, unlinked → independent).
+**One rule (LK-2): a player is in the host's world, or out of the session.** `NetLinkState.ClientLinked` is the single authority for whether a client follows the host and has its own map switches relayed. It is no longer something the player toggles: joining sets it, leaving clears it, and there is no connected-but-not-following state to get stuck in. The host has no switch of its own: hosting means leading.
 
-- **`ClientLinked`** (default OFF): while linked the client joins/follows the host AND relays ALL of its own (non-host) map switches so the host leads everyone. While unlinked the client plays its own run untouched (no intercept, no auto-follow, no relay) — this is what lets a player finish a half-done solo run before joining.
-- **`HostLinked`** (default ON, **hardcoded**): master switch for the host's broadcasting / relay-leading. Off ⇒ host behaves single-player (`SendHostSceneRequest` early-returns, relays ignored). The startup default `HostLinkedByDefault` is now `Fixed<bool>(true)` (retired from the `.cfg`, pruned on load): a stale/off `.cfg` value silenced the host's scene requests so a joining client never received a target and could never auto-follow ("进不去" — a silent, easy-to-hit trap). A temporary single-player host is still available in-game via `HostLinkToggleKey`.
+| What happens | Client | Host |
+|---|---|---|
+| Join / Steam join / invite | linked at once; the session starts when the handshake completes (`CoopConnection.ClientGotIn`) | |
+| Leave / Close room on the page | session ends | room closes, every client is told (LK-5) |
+| Going to the main menu (`MainMenuExitPatches`) | session ends (LK-2) | the room stays open |
+| The host closed the room | session ends with a message, no reconnect (LK-5) | |
+| The connection is lost | stays linked, keeps reconnecting every 5 s | the client is shown as left |
+| A first join that gets no answer | given up with a reason after about 10 s (LK-3) | |
 
-Controls (client): **PageDown** = `ManualClientSceneFollowKey` → link + follow host; **PageUp** = `ClientUnlinkKey` → unlink. Host: `HostLinkToggleKey` (PageDown) toggles `HostLinked`.
-
-Resets to default: networking stop/disconnect, and **`GoToMainMenu`** (re-entering a save starts unlinked — `ResetClientToDefault`). NOT on hub loads (ChurchHub is Menu mode — keying the reset on "menu" was a regression, fixed in LK-P4).
+- **Going to the main menu.** A client stops following in the prefix of `GoToMainMenu`, before the fade, and the session ends in the postfix of `OnExitPlay`, after the game has rescued insured drops.
+- **"Closed" against "lost" (LK-5).** A host that ends its session disconnects each client with one byte, `SessionClosed = 115`, as the disconnect's data. Without that byte a client treats the end as a lost connection. A client without LK-5 ignores the byte, so the protocol number did not change.
+- **Before the client is in, its own loads are its own.** `NetClientLoadGate` intercepts nothing until the handshake has completed once (`not-in-yet`), so a join that hangs cannot hold a level exit.
+- **A load held for the host is not lost.** When the session ends while the client's level exit or respawn waits for the host, `TakeHeldLoad` hands it to `CoopConnection.Apply`, which runs it locally once the session is over.
 
 **Safe-zone join (LK-P5):** the host only broadcasts a `HostSceneRequest` on scene-NAME drift, so when both sit in the same-named hub (`ChurchHub:0`, different seeds) it never sends one. A LINKED client's manual follow therefore falls back to the host's **run state** directly (which carries the host's hub scene + seed) instead of requiring a `HostSceneRequest`, reloads to the host seed, and joins the same instance.
 
@@ -84,7 +91,7 @@ Resets to default: networking stop/disconnect, and **`GoToMainMenu`** (re-enteri
 
 When a linked client's load is intercepted (combat exit, in-run `CompleteLevel`, F3 jump, returning to a safe zone):
 1. The gate enters `Waiting`, shows the loading fade, and `TryConsumeTransitionRelayDue` throttle-sends `ClientTransitionRequest{chapter,level,mode,spawn,clientCurChapter,clientCurLevel}`.
-2. Host `HandleClientTransitionRequest`: validates `HostLinked` + not-already-there + not-busy + **host-transition guard** (see §8); then `NetManualSceneFollower.TryFollow` runs the host's own `GoToLevel` (host player moves + generates authoritatively, no forced seed).
+2. Host `HandleClientTransitionRequest`: validates not-already-there + not-busy + **host-transition guard** (see §8); then `NetManualSceneFollower.TryFollow` runs the host's own `GoToLevel` (host player moves + generates authoritatively, no forced seed).
 3. The host's finalized broadcast releases the gated client, which follows with the host's seed.
 
 No same-scene guard: only a linked client ever relays, and a linked client may lead the host anywhere (Phase 5.6-LK).
@@ -150,23 +157,22 @@ on, so no protocol change was needed.
 | File | Role |
 |------|------|
 | `NetClientLoadGate.cs` | The load gate (intercept, auto-follow, client-led relay, death gate, timeouts) |
-| `NetLinkState.cs` | Explicit 联机状态 (ClientLinked / HostLinked) |
+| `NetLinkState.cs` | 联机状态: whether this client follows the host (`ClientLinked`) |
 | `NetManualSceneFollower.cs` | Applies host seed+used-sets and invokes `GoToLevel` under the reentry guard |
 | `NetGenerationInputCapture.cs` | Host pending/finalized generation-input snapshots |
 | `NetGameManagerUsedSets.cs` | Reflect/read/write the 3 GameManager used-set HashSets |
-| `NetClientJoinFlow.cs` | Legacy join policy — now subordinate to `ClientLinked` |
+| `NetClientJoinFlow.cs` | Whether an automatic follow may go ahead (`ClientLinked`), and whether the client has arrived in the host's world |
 | `NetLoadingFade.cs` | Native black fade for client-initiated loads |
 | `NetHostTransitionGuard.cs` | Both-ends double-generate race guard |
 | `NetSceneClassify.cs` / `NetSceneName.cs` | Hub/combat classification + name canonicalization |
 | `NetAwaitStartLevel.cs` | The press-to-continue window (§8b) — read-only view of `GameManager.awaitingStartLevel` |
 | `AwaitStartLevelPatches.cs` | Retires the abandoned `ShowLevelNode` when a parked peer is led away (§8b) |
 
-Config (group `NetworkSceneAuthority` unless noted): `ClientWaitHostGenerationInputBeforeFirstLoad`, `ClientLoadGateTimeoutSeconds`, `ClientLoadGateRequestIntervalSeconds`, `EnableAutoFollowHostSceneRequest`, `EnableClientTransitionRelay`, `AllowClientInitiatedLevelLoad`, `ClientInitiatedLoadTimeoutSeconds`, `ClientGateDeathRespawnUntilHostHub`, `ClientGateDeathRespawnTimeoutSeconds`, `ClientLinkedByDefault`, `ClientUnlinkKey`, `HostLinkToggleKey`, `ManualClientSceneFollowKey`, `SyncHostUsedSetsOnManualFollow`. (`HostLinkedByDefault` is hardcoded `Fixed<bool>(true)` — retired from the `.cfg`.) Seed match: `EnableLevelSeedAuthority` / `RequireSameLevelSeedForSceneMatch` (group `NetworkLevelSeed`).
+Config (group `NetworkSceneAuthority` unless noted): `ClientWaitHostGenerationInputBeforeFirstLoad`, `ClientLoadGateTimeoutSeconds`, `ClientLoadGateRequestIntervalSeconds`, `EnableAutoFollowHostSceneRequest`, `EnableClientTransitionRelay`, `AllowClientInitiatedLevelLoad`, `ClientInitiatedLoadTimeoutSeconds`, `ClientGateDeathRespawnUntilHostHub`, `ClientGateDeathRespawnTimeoutSeconds`, `SyncHostUsedSetsOnManualFollow`. (The link keys, `ClientLinkedByDefault`, `HostLinkedByDefault` and `ClientJoinMode` are gone with LK-2; `CoopSettingsStore` prunes them from an existing `.cfg`.) Seed match: `EnableLevelSeedAuthority` / `RequireSameLevelSeedForSceneMatch` (group `NetworkLevelSeed`).
 
 ---
 
 ## 10. Known gaps / future
 
-- Auto-join (no PageDown) in a same-named safe zone needs the host's drift check to treat a **seed** mismatch as drift so it broadcasts a request. Currently the explicit PageDown path covers it.
 - A host in a boss fight can be pulled out by a client relay (no boss-active guard) — accepted because boss rooms have no exit.
 - The future host/permission UI (ping/connect, "client may advance to next level" vs "client may F3 to any level") will replace config toggles; the relay already treats permission as a separate concern from map type.

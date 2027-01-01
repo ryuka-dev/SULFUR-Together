@@ -147,9 +147,9 @@ namespace SULFURTogether.Config
             // EMP-2: the client Emperor worm-freeze is gameplay (always-on for the client), not a config toggle.
             // The old default-off scaffold key is retired.
             "EnableEmperorClientWormSuppression",
-            // JoinFollow: HostLinkedByDefault hardcoded ON. Off silenced the host's scene requests → a joining
-            // client could never auto-follow ("进不去"). Removed from the .cfg so a stale/off value can't break
-            // joining; still toggleable in-game via HostLinkToggleKey.
+            // LK-2: the link keys and the join policy. A player is in the host's world or out of it, and joining and
+            // leaving are done on the connect page and by the main menu.
+            "ManualClientSceneFollowKey", "ClientUnlinkKey", "HostLinkToggleKey", "ClientLinkedByDefault", "ClientJoinMode",
             "HostLinkedByDefault",
             // PG-1: probe switches that gated whole patch groups with functional co-op code in them (load gate,
             // transition guards, downed system, client enemy puppets, seed report, generation finalize). Hardcoded on.

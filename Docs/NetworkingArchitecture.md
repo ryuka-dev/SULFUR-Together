@@ -48,11 +48,12 @@ identically regardless of which one was used.
     `ActivateGameOverlayInviteDialogConnectString` also pops the invite picker. Either path fires
     `GameRichPresenceJoinRequested_t` on the invitee's side with our SteamID64 back — the exact same "address"
     the manual "Steam ID to join" field takes. Only our own `"connect"` key is ever touched (never
-    `ClearRichPresence()`, which would also wipe the base game's own status text). The connect page's background
-    tick (`CoopConnectPage.ApplySteamState`, runs from `Plugin.Update` regardless of whether the page is
-    currently on-screen) auto-joins the instant an invite is seen while free to (not already hosting/connected,
-    save loaded) — accepting the invite is the whole action, matching ordinary Steam multiplayer UX.
-  - `CoopConnection.ApplySteamClient` / `EnableSteamHosting` / `DisableSteamHosting` — the entry points the
+    `ClearRichPresence()`, which would also wipe the base game's own status text).
+    Accepting is the whole action (INV-1): `SteamInviteJoin`, ticked by `CoopConnection.Tick`, carries it out wherever
+    the player is, with no page of the mod ever opened. On the title screen it asks for a save to be loaded and joins
+    once the player stands in a world; in a running session it says so and leaves the session alone. An invite that
+    started the game is read from the command line (`ReadLaunchInvite`).
+  - `CoopConnection.JoinViaSteam` / `EnableSteamHosting` / `DisableSteamHosting` — the entry points the
     connect page (`CoopConnectPage.cs`) drives; Steam hosting is a deliberate opt-in (never automatic on
     Create), so a host who never clicks "Invite Friends" exposes no Steam-facing surface at all.
     `EnableSteamHosting` is safe to call repeatedly — the bridge itself only starts once, but the overlay

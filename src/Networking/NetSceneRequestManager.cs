@@ -5,7 +5,7 @@ namespace SULFURTogether.Networking
 {
     /// <summary>
     /// Phase 2.5+ HostSceneRequest / ClientSceneAck bookkeeping.
-    /// It never changes gameplay state by itself. Manual follow is triggered separately.
+    /// It never changes gameplay state by itself; NetClientLoadGate acts on the requests.
     /// </summary>
     public sealed class NetSceneRequestManager
     {
@@ -18,7 +18,6 @@ namespace SULFURTogether.Networking
         private readonly List<NetClientSceneResponse> _responseHistory = new List<NetClientSceneResponse>();
 
         public NetHostSceneRequest? LastReceivedHostRequest { get; private set; }
-        public NetHostSceneRequest? LastManualFollowRequest { get; private set; }
         public NetClientSceneResponse? LastSentClientResponse { get; private set; }
 
         public void Clear()
@@ -31,7 +30,6 @@ namespace SULFURTogether.Networking
             _lastFollowPhaseByPeer.Clear();
             _responseHistory.Clear();
             LastReceivedHostRequest = null;
-            LastManualFollowRequest = null;
             LastSentClientResponse = null;
         }
 
@@ -129,11 +127,6 @@ namespace SULFURTogether.Networking
             LastReceivedHostRequest = request;
         }
 
-        public void RecordManualFollowAttempt(NetHostSceneRequest request)
-        {
-            LastManualFollowRequest = request;
-        }
-
         public bool HasLastHostRequestTarget(out NetHostSceneRequest request)
         {
             request = LastReceivedHostRequest ?? new NetHostSceneRequest();
@@ -196,7 +189,7 @@ namespace SULFURTogether.Networking
                 Message          = string.IsNullOrWhiteSpace(messageOverride)
                     ? (inTargetScene
                         ? "Arrived in requested host scene."
-                        : "Automatic scene follow is not implemented; press the manual follow key to attempt it.")
+                        : "Not in the requested host scene yet.")
                     : messageOverride!,
             };
         }
@@ -245,13 +238,10 @@ namespace SULFURTogether.Networking
 
             if (LastReceivedHostRequest != null)
             {
-                string manual = LastManualFollowRequest != null
-                    ? $" manualFollow={LastManualFollowRequest.TargetSceneKey()}"
-                    : "";
                 string sent = LastSentClientResponse != null
                     ? $" lastSent={CleanPhase(LastSentClientResponse.FollowPhase, LastSentClientResponse.IsInTargetScene)}"
                     : "";
-                return $"sceneReq:lastHost={LastReceivedHostRequest.TargetSceneKey()} autoLoad={LastReceivedHostRequest.AutoLoadAllowed}{manual}{sent}";
+                return $"sceneReq:lastHost={LastReceivedHostRequest.TargetSceneKey()} autoLoad={LastReceivedHostRequest.AutoLoadAllowed}{sent}";
             }
 
             if (pending == 0 && responses == 0)
