@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Du hast die Arena betreten — das Tor schließt sich in wenigen Sekunden; Teamkollegen können noch hineinlaufen." },
     { "key": "arena.toast.sealedOut", "value": "Du wurdest ausgesperrt — du wirst in Kürze hineingebracht." },
     { "key": "arena.enterPrompt", "value": "Drücke [{key}], um die Arena zu betreten" },
+    { "key": "arena.enterPromptHold", "value": "Halte [{key}] gedrückt, um die Arena zu betreten" },
     { "key": "arena.sandstorm.title", "value": "Sandsturm-Arena" },
     { "key": "arena.sandstorm.pulledIn", "value": "In die Arena gezogen — der Sandsturm draußen würde dich zermalmen." },
     { "key": "arena.entering.title", "value": "Arena" },

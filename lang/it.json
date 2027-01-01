@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Sei entrato nell'arena — il cancello si sigilla tra pochi secondi; i compagni possono ancora accorrere." },
     { "key": "arena.toast.sealedOut", "value": "Sei rimasto fuori — verrai portato dentro a breve." },
     { "key": "arena.enterPrompt", "value": "Premi [{key}] per entrare nell'arena" },
+    { "key": "arena.enterPromptHold", "value": "Tieni premuto [{key}] per entrare nell'arena" },
     { "key": "arena.sandstorm.title", "value": "Arena della tempesta di sabbia" },
     { "key": "arena.sandstorm.pulledIn", "value": "Trascinato nell'arena — la tempesta di sabbia là fuori ti ridurrebbe in polvere." },
     { "key": "arena.entering.title", "value": "Arena" },

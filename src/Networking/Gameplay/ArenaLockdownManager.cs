@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using PerfectRandom.Sulfur.Core;
 using UnityEngine;
 using UnityEngine.Events;
+using SULFURTogether.Logging;
+using SULFURTogether.PlayerInput;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -130,6 +133,15 @@ namespace SULFURTogether.Networking.Gameplay
         // player confirms — an arena's floor does not move, so a spot resolved at t0+10 s is still valid at confirm.
         private static bool    _armedHasEntry;
         private static Vector3 _armedEntry;
+        // PAD-2: on a gamepad the confirm is a hold of Interact, not a press: the same button reloads. HoldSpent marks a
+        // hold that was not for this prompt; it does not count until the button has been let go.
+        private const float PadConfirmHoldSeconds = 0.75f;
+        private const float HoldSpent = float.PositiveInfinity;
+        private static float  _padHoldSince = HoldSpent;
+        private static string? _promptButton;
+
+        /// <summary>The local player is being asked to confirm entering a sealed arena.</summary>
+        public static bool EntryPromptUp => _armed && NetGameplaySyncBridge.IsSessionActive;
 
         /// <summary>LD-2c popup UI seam — a confirm prompt. Defaults to logging only; a native UI (SULFUR Native UI Lib)
         /// can assign these later to render a real popup. <see cref="ShowPrompt"/> gets the prompt text; <see cref="HidePrompt"/>
@@ -707,11 +719,8 @@ namespace SULFURTogether.Networking.Gameplay
                         _armedArena = arenaPos;
                         _armedHasEntry = hasEntry;   // LD-TP: remember where the host says "inside" is
                         _armedEntry = entryPos;
-                        string keyName = "?";
-                        try { keyName = Plugin.Cfg.ArenaEnterConfirmKey.Value.ToString(); } catch { }
-                        string text = UI.CoopLoc.Format("arena.enterPrompt", "Press [{key}] to enter the arena", ("key", keyName));
-                        if (ShowPrompt != null) { try { ShowPrompt(text); } catch (Exception ex) { NetLogger.Warn($"[ArenaLockdown] ShowPrompt failed: {ex.Message}"); } }
-                        else NetLogger.Info($"[ArenaLockdown] POPUP armed teleport (UI deferred to Native UI Lib) — {text}");
+                        _padHoldSince = HoldSpent;   // PAD-2: a button already down was pressed for something else
+                        ShowEntryPrompt(InteractButton.PadGlyph());
                         break;
 
                     case ArenaCommandKind.Release:
@@ -790,10 +799,47 @@ namespace SULFURTogether.Networking.Gameplay
                     Disarm(_armedArena);
                     return;
                 }
-                if (Plugin.Cfg.ArenaEnterConfirmKey.Value.IsDown())
+                if (InteractButton.KeyDown(Plugin.Cfg.ArenaEnterConfirmKey.Value) || PadConfirmed())
+                {
                     TeleportIntoArena(_armedArena, _armedHasEntry, _armedEntry);
+                    return;
+                }
+                string? button = InteractButton.PadGlyph();
+                if (button != _promptButton) ShowEntryPrompt(button); // keyboard to gamepad or back, or a rebind
             }
-            catch { }
+            catch (Exception ex) { TickGuard.Report("ArenaLockdown.EntryPrompt", ex); }
+        }
+
+        /// <summary>PAD-2: has the gamepad's Interact been held long enough for the entry prompt? A hold that serves
+        /// something else does not count, nor does what is left of it once that is over.</summary>
+        private static bool PadConfirmed()
+        {
+            if (!InteractButton.PadHeld()) { _padHoldSince = -1f; return false; }
+            if (PadHoldIsTaken()) { _padHoldSince = HoldSpent; return false; }
+            if (_padHoldSince < 0f) _padHoldSince = Time.unscaledTime;
+            return Time.unscaledTime - _padHoldSince >= PadConfirmHoldSeconds;
+        }
+
+        private static bool PadHoldIsTaken()
+        {
+            if (NetPlayerLifeManager.TryGetNearestDownedPeerHint(out _, out _, out _)) return true; // rescuing a teammate
+            if (NetPlayerLifeManager.LocalPlayerBeingRescued) return true;                          // moving away would break it off
+            // The game's own hold on this button, a blocked door, locks movement while it runs. So does being downed, and a
+            // downed player may still confirm, as with the key: the teammates inside can revive them there.
+            var gm = StaticInstance<GameManager>.Instance;
+            return gm != null && gm.HasLock(GameManager.PlayerLocks.PlayerMovement)
+                && !NetPlayerLifeManager.ShouldSuppressLocalPlayerControls();
+        }
+
+        /// <summary>Show the entry prompt with the gamepad button to hold, or with the .cfg key when there is none.</summary>
+        private static void ShowEntryPrompt(string? button)
+        {
+            _promptButton = button;
+            string text = button != null
+                ? UI.CoopLoc.Format("arena.enterPromptHold", "Hold [{key}] to enter the arena", ("key", button))
+                : UI.CoopLoc.Format("arena.enterPrompt", "Press [{key}] to enter the arena", ("key", Plugin.Cfg.ArenaEnterConfirmKey.Value.ToString()));
+            if (ShowPrompt != null) { try { ShowPrompt(text); } catch (Exception ex) { NetLogger.Warn($"[ArenaLockdown] ShowPrompt failed: {ex.Message}"); } }
+            else NetLogger.Info($"[ArenaLockdown] POPUP armed teleport (UI deferred to Native UI Lib) — {text}");
         }
 
         /// <summary>Clear the armed teleport + hide the prompt for this arena (no-op for any other arena).</summary>

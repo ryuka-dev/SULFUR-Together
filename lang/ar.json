@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "لقد دخلت الحلبة — ستُغلق البوابة خلال ثوانٍ؛ لا يزال بإمكان الرفاق الدخول ركضاً." },
     { "key": "arena.toast.sealedOut", "value": "لقد بقيت في الخارج — ستُنقل إلى الداخل قريباً." },
     { "key": "arena.enterPrompt", "value": "اضغط [{key}] لدخول الحلبة" },
+    { "key": "arena.enterPromptHold", "value": "اضغط مطولاً [{key}] لدخول الحلبة" },
     { "key": "arena.sandstorm.title", "value": "حلبة العاصفة الرملية" },
     { "key": "arena.sandstorm.pulledIn", "value": "تم سحبك إلى الحلبة — العاصفة الرملية في الخارج ستسحقك." },
     { "key": "arena.entering.title", "value": "الحلبة" },

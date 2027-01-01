@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Wszedłeś na arenę — brama zamknie się za kilka sekund; koledzy wciąż mogą wbiec." },
     { "key": "arena.toast.sealedOut", "value": "Zostałeś odcięty — wkrótce zostaniesz wciągnięty do środka." },
     { "key": "arena.enterPrompt", "value": "Naciśnij [{key}], aby wejść na arenę" },
+    { "key": "arena.enterPromptHold", "value": "Przytrzymaj [{key}], aby wejść na arenę" },
     { "key": "arena.sandstorm.title", "value": "Arena burzy piaskowej" },
     { "key": "arena.sandstorm.pulledIn", "value": "Wciągnięto cię na arenę — burza piaskowa na zewnątrz starłaby cię na proch." },
     { "key": "arena.entering.title", "value": "Arena" },

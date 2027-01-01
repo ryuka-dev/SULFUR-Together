@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Du gick in i arenan — porten stängs om några sekunder; lagkamrater kan fortfarande springa in." },
     { "key": "arena.toast.sealedOut", "value": "Du blev utestängd — du förs in inom kort." },
     { "key": "arena.enterPrompt", "value": "Tryck på [{key}] för att gå in i arenan" },
+    { "key": "arena.enterPromptHold", "value": "Håll [{key}] för att gå in i arenan" },
     { "key": "arena.sandstorm.title", "value": "Sandstormsarena" },
     { "key": "arena.sandstorm.pulledIn", "value": "Indragen i arenan — sandstormen utanför skulle mala ner dig." },
     { "key": "arena.entering.title", "value": "Arena" },

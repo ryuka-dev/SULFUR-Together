@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "You entered the arena — the gate seals in a few seconds; teammates can still run in." },
     { "key": "arena.toast.sealedOut", "value": "You've been sealed out — you'll be brought in shortly." },
     { "key": "arena.enterPrompt", "value": "Press [{key}] to enter the arena" },
+    { "key": "arena.enterPromptHold", "value": "Hold [{key}] to enter the arena" },
     { "key": "arena.sandstorm.title", "value": "Sandstorm Arena" },
     { "key": "arena.sandstorm.pulledIn", "value": "Pulled into the arena — the sandstorm outside would grind you down." },
     { "key": "arena.entering.title", "value": "Arena" },

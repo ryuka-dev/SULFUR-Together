@@ -76,7 +76,7 @@ namespace SULFURTogether.Patches
         }
 
         private static bool PromptUp()
-            => NetPlayerLifeManager.TryGetNearestDownedPeerHint(out _, out _, out _);
+            => NetPlayerLifeManager.TryGetNearestDownedPeerHint(out _, out _, out _) || ArenaLockdownManager.EntryPromptUp;
 
         private static InventoryItem? Selected()
         {

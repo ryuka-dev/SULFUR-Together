@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Arenaya girdin — kapı birkaç saniye içinde kapanacak; takım arkadaşların hâlâ koşarak girebilir." },
     { "key": "arena.toast.sealedOut", "value": "Dışarıda kaldın — kısa süre içinde içeri alınacaksın." },
     { "key": "arena.enterPrompt", "value": "Arenaya girmek için [{key}] tuşuna bas" },
+    { "key": "arena.enterPromptHold", "value": "Arenaya girmek için [{key}] tuşunu basılı tut" },
     { "key": "arena.sandstorm.title", "value": "Kum Fırtınası Arenası" },
     { "key": "arena.sandstorm.pulledIn", "value": "Arenaya çekildin — dışarıdaki kum fırtınası seni un ufak ederdi." },
     { "key": "arena.entering.title", "value": "Arena" },

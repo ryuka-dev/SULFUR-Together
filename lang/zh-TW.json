@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "你已進入競技場——大門將在幾秒後封閉；隊友仍可跑進來。" },
     { "key": "arena.toast.sealedOut", "value": "你被擋在外面了——很快會把你帶進去。" },
     { "key": "arena.enterPrompt", "value": "按 [{key}] 進入競技場" },
+    { "key": "arena.enterPromptHold", "value": "按住 [{key}] 進入競技場" },
     { "key": "arena.sandstorm.title", "value": "沙暴競技場" },
     { "key": "arena.sandstorm.pulledIn", "value": "被拉進競技場——外面的沙暴會把你磨碎。" },
     { "key": "arena.entering.title", "value": "競技場" },

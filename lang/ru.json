@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Вы вошли на арену — врата закроются через несколько секунд; товарищи ещё могут забежать." },
     { "key": "arena.toast.sealedOut", "value": "Вы остались снаружи — вас скоро переместят внутрь." },
     { "key": "arena.enterPrompt", "value": "Нажмите [{key}], чтобы войти на арену" },
+    { "key": "arena.enterPromptHold", "value": "Удерживайте [{key}], чтобы войти на арену" },
     { "key": "arena.sandstorm.title", "value": "Арена песчаной бури" },
     { "key": "arena.sandstorm.pulledIn", "value": "Вас втянуло на арену — песчаная буря снаружи стёрла бы вас в пыль." },
     { "key": "arena.entering.title", "value": "Арена" },

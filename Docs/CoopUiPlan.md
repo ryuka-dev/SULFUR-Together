@@ -209,7 +209,7 @@ under the same LiteNetLib socket, not a rewrite).
 - **Show network status on HUD** `[on]` → future UI-2 HUD indicator.
 - **Show other players' names** `[on]` → future.
 - **Rescue key** `[E]` → `PlayerReviveHoldKey`; the gamepad's Interact glyph is added when the page was opened with a gamepad (PAD-1).
-- **Confirm-enter-boss-room key** `[Enter]` → `ArenaEnterConfirmKey`.
+- **Confirm-enter-boss-room key** `[Enter]` → `ArenaEnterConfirmKey`; same gamepad glyph (PAD-2).
 
 ### Session settings (host-authoritative; client sees them read-only, synced)
 

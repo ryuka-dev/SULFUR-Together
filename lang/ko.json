@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "아레나에 들어갔습니다——몇 초 후 문이 봉쇄됩니다. 동료는 아직 뛰어들어올 수 있습니다." },
     { "key": "arena.toast.sealedOut", "value": "밖에 갇혔습니다——곧 안으로 데려갑니다." },
     { "key": "arena.enterPrompt", "value": "[{key}] 키를 눌러 아레나에 입장" },
+    { "key": "arena.enterPromptHold", "value": "[{key}] 키를 길게 눌러 아레나에 입장" },
     { "key": "arena.sandstorm.title", "value": "모래폭풍 아레나" },
     { "key": "arena.sandstorm.pulledIn", "value": "아레나로 끌려왔습니다——밖의 모래폭풍이 당신을 갈아버립니다." },
     { "key": "arena.entering.title", "value": "아레나" },

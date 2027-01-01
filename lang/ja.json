@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "アリーナに入りました——数秒後にゲートが封鎖されます。仲間はまだ駆け込めます。" },
     { "key": "arena.toast.sealedOut", "value": "締め出されました——まもなく中へ転送されます。" },
     { "key": "arena.enterPrompt", "value": "[{key}] を押してアリーナに入る" },
+    { "key": "arena.enterPromptHold", "value": "[{key}] を長押ししてアリーナに入る" },
     { "key": "arena.sandstorm.title", "value": "砂嵐のアリーナ" },
     { "key": "arena.sandstorm.pulledIn", "value": "アリーナへ引き込まれました——外の砂嵐に削られてしまいます。" },
     { "key": "arena.entering.title", "value": "アリーナ" },

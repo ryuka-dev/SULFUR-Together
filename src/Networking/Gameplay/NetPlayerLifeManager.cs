@@ -92,6 +92,10 @@ namespace SULFURTogether.Networking.Gameplay
         // the only owners), just projections of already-private state into public, UI-friendly shapes.
         public static string LocalPeerId => GetLocalPeerId();
 
+        /// <summary>The local player is down and a teammate's rescue of them is running.</summary>
+        public static bool LocalPlayerBeingRescued
+            => _localDowned && _rescueDisplay.Active && _rescueDisplay.TargetPeerId == GetLocalPeerId();
+
         public static string GetKnownPeerDisplayName(string peerId)
         {
             if (string.IsNullOrWhiteSpace(peerId)) return "";

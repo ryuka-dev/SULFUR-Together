@@ -93,7 +93,7 @@ All strings below are looked up by the listed **key(s)** from `lang/*.json`; the
 
 | # | String (English) | Key(s) | Source | Notes |
 |---|---|---|---|---|
-| 1 | `Press [{key}] to enter the arena` | `arena.enterPrompt` | `ArenaLockdownManager.cs` (LD-2c popup banner, via `ShowPrompt`) | `{key}` = `ArenaEnterConfirmKey`. Shown to the out-of-room player 5 s after the seal (LD-2h). |
+| 1 | `Press [{key}] to enter the arena` / `Hold [{key}] to enter the arena` | `arena.enterPrompt`, `arena.enterPromptHold` | `ArenaLockdownManager.cs` (LD-2c popup banner, via `ShowPrompt`) | `{key}` = `ArenaEnterConfirmKey`. Shown to the out-of-room player 5 s after the seal (LD-2h). The `Hold` form is for a gamepad (PAD-2): `{key}` is then the glyph of its Interact button. |
 | 2 | `Waiting for a teammate to revive you` | `rescue.downed.waiting` | `DownedRescueOverlayManager` (DR-2) | Downed player's idle prompt — shown before anyone has started rescuing them. Replaces the old IMGUI `DOWNED\n...` text. |
 | 3 | `{name} is rescuing you` / `Hang on` | `rescue.downed.active`, `rescue.downed.hangOn` | `DownedRescueOverlayManager` (DR-2) | Downed player's prompt (main/sub text) while a teammate is actively rescuing them; the shown progress comes from the host-authoritative rescue state (DR-1), never timed locally. Replaces the old IMGUI revive prompt. |
 | 4 | title `Arena Lockdown` / msg `A teammate entered the arena — head in now to join them!` | `arena.toast.title`, `arena.toast.teammateEntered` | `ArenaLockdownManager.cs` (LD-2c `Notify` toast, t0, via `ShowToast`) | Heads-up at t0; LD-2d/2h grace keeps the door open until everyone is in (cap 15 s), so it invites the player to run in. |

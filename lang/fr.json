@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Tu es entré dans l'arène — la porte se scelle dans quelques secondes ; les coéquipiers peuvent encore accourir." },
     { "key": "arena.toast.sealedOut", "value": "Tu es resté dehors — tu seras amené à l'intérieur sous peu." },
     { "key": "arena.enterPrompt", "value": "Appuie sur [{key}] pour entrer dans l'arène" },
+    { "key": "arena.enterPromptHold", "value": "Maintiens [{key}] pour entrer dans l'arène" },
     { "key": "arena.sandstorm.title", "value": "Arène de tempête de sable" },
     { "key": "arena.sandstorm.pulledIn", "value": "Tiré dans l'arène — la tempête de sable dehors te réduirait en poussière." },
     { "key": "arena.entering.title", "value": "Arène" },

@@ -349,7 +349,7 @@ namespace SULFURTogether.UI
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.showHudStatus", "Show network status on HUD"), CoopLoc.Get("connect.value.comingSoon", "Coming soon"));
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.showNames", "Show other players' names"), CoopLoc.Get("connect.value.comingSoon", "Coming soon"));
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.rescueKey", "Rescue key"), KeyText(() => WithPadButton(Plugin.Cfg.PlayerReviveHoldKey.Value.ToString())));
-            ctx.AddReadonlyText(CoopLoc.Get("connect.label.confirmEnterKey", "Confirm-enter-boss-room key"), KeyText(() => Plugin.Cfg.ArenaEnterConfirmKey.Value.ToString()));
+            ctx.AddReadonlyText(CoopLoc.Get("connect.label.confirmEnterKey", "Confirm-enter-boss-room key"), KeyText(() => WithPadButton(Plugin.Cfg.ArenaEnterConfirmKey.Value.ToString())));
 
             // --- Session settings (host-authoritative; rest deferred §7) --------------------------------
             ctx.AddSection(CoopLoc.Get("connect.section.sessionSettings", "Session settings (host)"));
@@ -1148,7 +1148,7 @@ namespace SULFURTogether.UI
             try { return read(); } catch { return "(unset)"; }
         }
 
-        // PAD-1: a player who opened the page with a gamepad also sees its button. The .cfg key stays in full.
+        // PAD-1/PAD-2: a player who opened the page with a gamepad also sees its button. The .cfg key stays in full.
         private static string WithPadButton(string key)
         {
             string? button = PlayerInput.InteractButton.PadGlyph();

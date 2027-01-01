@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Você entrou na arena — o portão se fecha em alguns segundos; os companheiros ainda podem correr para dentro." },
     { "key": "arena.toast.sealedOut", "value": "Você ficou do lado de fora — será levado para dentro em breve." },
     { "key": "arena.enterPrompt", "value": "Pressione [{key}] para entrar na arena" },
+    { "key": "arena.enterPromptHold", "value": "Segure [{key}] para entrar na arena" },
     { "key": "arena.sandstorm.title", "value": "Arena da tempestade de areia" },
     { "key": "arena.sandstorm.pulledIn", "value": "Puxado para a arena — a tempestade de areia lá fora o reduziria a pó." },
     { "key": "arena.entering.title", "value": "Arena" },

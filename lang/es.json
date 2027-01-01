@@ -39,6 +39,7 @@
     { "key": "arena.toast.youEntered", "value": "Entraste en la arena — la puerta se sella en unos segundos; los compañeros aún pueden entrar corriendo." },
     { "key": "arena.toast.sealedOut", "value": "Te quedaste fuera — te llevarán dentro en breve." },
     { "key": "arena.enterPrompt", "value": "Pulsa [{key}] para entrar en la arena" },
+    { "key": "arena.enterPromptHold", "value": "Mantén [{key}] para entrar en la arena" },
     { "key": "arena.sandstorm.title", "value": "Arena de tormenta de arena" },
     { "key": "arena.sandstorm.pulledIn", "value": "Arrastrado a la arena — la tormenta de arena de fuera te haría polvo." },
     { "key": "arena.entering.title", "value": "Arena" },
