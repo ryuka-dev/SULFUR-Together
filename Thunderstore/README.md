@@ -4,7 +4,7 @@ Co-op multiplayer for **SULFUR**.
 
 **Language:** **English** · [简体中文](#简体中文) · [日本語](#日本語)
 
-> **Version 1.14.0.** Built for **SULFUR 1.1.1** and won't run on older game builds. If you're still on SULFUR 1.0.7, stay on 1.13.0 (or 1.4.1 for 0.19.9). Back up your saves, and make sure everyone runs the same version of the game and of the mod.
+> **Version 1.15.0.** Built for **SULFUR 1.1.2** and won't run on 1.0.x. If you're still on SULFUR 1.0.7, stay on 1.13.0 (or 1.4.1 for 0.19.9). Back up your saves, and make sure everyone runs the same version of the game and of the mod.
 
 ---
 
@@ -66,7 +66,7 @@ Co-op is hosted and joined **from inside a loaded save** (not from the title scr
 5. **To join:**
    - **Steam:** accept the invite (it joins automatically once you load a save), or paste the host's **Steam ID** and press **Join via Steam**; or
    - **Direct IP:** enter the host's **address**, **port**, and **connection key**, then press **Join game**.
-6. Use **Close room** (host) or **Leave** (client) to end the session. Going to the main menu does the same; to play together again, load a save and create or join once more.
+6. Use **Close room** (host) or **Leave** (client) to end the session. Going to the main menu ends it too. To play together again, load a save, then host or join as before.
 
 Your settings save automatically as you type.
 
@@ -78,6 +78,7 @@ Your settings save automatically as you type.
 - Enemy movement/combat sync; host-authoritative enemy damage, deaths, and ranged attacks
 - Every player's hits follow the game's own damage rules (critical hits, body parts, resistances, on-hit enchantments)
 - Co-op downed / revive / death flow with an on-screen rescue prompt
+- Reviving, entering a sealed boss arena and declining a vote also work on a gamepad
 - Boss-encounter sync for several bosses (Cousin, Witch, Lucia, Desert boss, Terrorbaum, Black Guild Cardinal, …)
 - Synced destructible objects and player-dropped items
 - Give ammo and money to teammates from the inventory's ammo and money rows
@@ -201,7 +202,7 @@ SULFUR Together 已结束公开测试，转为正式版：整套合作流程可�
 5. **作为加入者：**
    - **Steam：** 接受邀请（载入存档后会自动加入），或粘贴房主的 **Steam ID** 后点击 **Join via Steam**；或
    - **直连 IP：** 填入房主的**地址**、**端口**和**连接密钥**，再点击 **Join game（加入游戏）**。
-6. 用 **Close room（关闭房间，房主）** 或 **Leave（离开，客机）** 结束会话。回到主菜单也会结束会话；想再一起玩，载入存档后重新创建或加入即可。
+6. 用 **Close room（关闭房间，房主）** 或 **Leave（离开，客机）** 结束会话。回到主菜单也会结束会话。想再一起玩，就载入存档，重新创建或加入。
 
 设置会在你输入时自动保存。
 
@@ -212,6 +213,7 @@ SULFUR Together 已结束公开测试，转为正式版：整套合作流程可�
 - 远程玩家、手持武器与玩家子弹同步
 - 敌人移动/战斗同步；主机权威的敌人伤害、死亡与远程攻击
 - 合作的倒地/救援/死亡流程，附带屏幕救援提示
+- 救援队友、进入已封门的 Boss 房、拒绝投票也可以用手柄操作
 - 多个 Boss 的战斗同步（大表哥、女巫、Lucia、沙漠 Boss、恐怖树、黑帮红衣主教……）
 - 可破坏物件与玩家丢落物品的同步
 - 每位玩家独立的角色、背包、装备、进度与存档
@@ -332,7 +334,7 @@ Co-op は**セーブをロードした状態**でホスト／参加します（�
 5. **参加する場合：**
    - **Steam：** 招待を承認する（セーブをロードすると自動で参加）か、ホストの **Steam ID** を貼り付けて **Join via Steam** を押す；または
    - **ダイレクトIP：** ホストの**アドレス**・**ポート**・**接続キー**を入力し、**Join game（参加）** を押します。
-6. **Close room（ホスト）** または **Leave（クライアント）** でセッションを終了します。メインメニューに戻っても同じく終了します。もう一度一緒に遊ぶには、セーブを読み込んでから作成または参加し直してください。
+6. **Close room（ホスト）** または **Leave（クライアント）** でセッションを終了します。メインメニューに戻ったときも終了します。また一緒に遊ぶには、セーブをロードして、もう一度ホストするか参加してください。
 
 入力した設定は自動保存されます。
 
@@ -343,6 +345,7 @@ Co-op は**セーブをロードした状態**でホスト／参加します（�
 - リモートプレイヤー、手持ち武器、プレイヤーの弾丸の同期
 - 敵の移動／戦闘同期、ホスト権威の敵ダメージ・死亡・遠距離攻撃
 - ダウン／蘇生／死亡の協力フロー（画面上の救助プロンプト付き）
+- 味方の救助、封鎖後のボス部屋への入室、投票の拒否は、ゲームパッドでも行えます
 - 複数ボスの戦闘同期（カズン、ウィッチ、Lucia、砂漠ボス、テラーバウム、ブラックギルド枢機卿 ほか）
 - 破壊可能オブジェクトとプレイヤーが落としたアイテムの同期
 - プレイヤーごとに独立したキャラクター・インベントリ・装備・進行・セーブ

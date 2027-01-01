@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.15.0 — Gamepads, leaving and rejoining
+
+You can now revive a teammate, enter a sealed boss arena and turn down a vote with a gamepad. Going to the main menu
+now leaves the session properly, so you can join again afterwards.
+
+**1.15.0 is built for SULFUR 1.1.2 and won't run on 1.0.x. If you're still on SULFUR 1.0.7, stay on 1.13.0. The host
+turns away players on another version of the mod unless that check is switched off, so update together.**
+
+**Gamepad and Steam Deck:**
+- **You can revive a teammate with a gamepad.** Stand next to them and hold the game's Interact button. Until now only
+  a keyboard key worked. The prompt shows the button for whatever you're playing on. If you have food or another
+  consumable selected, a quick tap still uses it, and holding only revives.
+- **You can enter a sealed boss arena with a gamepad.** Hold Interact for a moment when the prompt is up. It used to
+  take the Enter key, so without a keyboard you waited outside for the whole fight.
+- **You can say no to a vote with a gamepad.** Hold the button you inspect your weapon with (D-pad down by default). In
+  menus or while you're downed, press and hold the left stick instead. Before this you could only agree, because not
+  answering counts as a yes.
+- **The text fields on the SULFUR Together page ask Steam for its on-screen keyboard** on a Steam Deck or in Big
+  Picture.
+- **A gamepad could give away ammo or money by accident.** If you had given some and then reopened the inventory, A
+  dropped another box and Y dropped everything, even with no row highlighted. Both buttons now need a row that is
+  showing its tooltip.
+- **The run stats cards no longer bring up a mouse cursor when you play with a gamepad.** If there are more cards than
+  fit on the screen, a line below them says which ones you're looking at.
+
+**Joining and leaving:**
+- **Going to the main menu leaves the session.** You used to stay connected without following the host. The Join button
+  was greyed out, and only a hotkey got you back.
+- **If the host goes to the main menu, the room closes.** It used to stay open, and the next save the host loaded pulled
+  everyone into it.
+- **When the host closes the room, everyone else gets a message and plays on alone.** Before, their games tried to
+  reconnect over and over.
+- **If the host doesn't answer, joining stops after about 10 seconds and tells you what to check.** It used to retry
+  forever. If the connection drops in the middle of a session, the game still reconnects by itself.
+- **A Steam invite did nothing if you hadn't opened the SULFUR Together page yet.** It now works anywhere. If you accept
+  one on the title screen, you're asked to load a save and you join once you're in.
+- **The Page Down and Page Up hotkeys are gone**, along with their settings in the config file. You follow the host from
+  the moment you join until you leave.
+
+**Fixed:**
+- **A downed player could still eat the selected consumable.**
+- **Holding the revive button sometimes did nothing until you let go and pressed it again**, if the host couldn't start
+  the revive yet.
+- **The "Hold [E]" line of the revive prompt was small and faint** until the revive had started.
+- **Typing Y or N into a text field counted as a vote.**
+- **Messages about a failed join or an ended session stay up for 10 seconds instead of 4.** They often came up while the
+  screen was still black.
+
+**Known limits:**
+- The gamepad changes were tested with emulated Xbox and PlayStation controllers. Not tested yet: a real controller, a
+  Steam Deck, Steam's on-screen keyboard, and starting the game from a Steam invite.
+- Still not tested in a live game: the Endless card vote and Endless XP, Poltergeists, ambushes other than the
+  proximity and locked-room kinds, and the later phases of the Witch and Terrorbaum fights on SULFUR 1.1.
+- Only tested with two players on one machine.
+
 ## 1.14.0 — SULFUR 1.1.1, ambushes, summon XP
 
 Together now runs on SULFUR 1.1.1. Ambushes play out the same for everyone, and teammates' guns make sound again.
