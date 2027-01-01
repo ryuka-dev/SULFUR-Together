@@ -43,7 +43,7 @@ SULFUR Together 已在 **1.5.0** 结束公开测试。主体流程可以从头�
 1. 载入存档，打开 **Options → SULFUR Together**，设置 **Player name（玩家名）**。
 2. **房主：** 点击 **Create game**，然后用 **Invite Friends via Steam**（无需端口转发）或分享页面上显示的 **LAN 地址**（直连 IP）。所有人共用一个 **Connection key（连接密钥）**。
 3. **加入：** 接受 Steam 邀请／粘贴房主 **Steam ID** 后点 **Join via Steam**，或填入房主的**地址 + 端口 + 连接密钥**再点 **Join game**。
-4. **Close room（房主）** ／ **Leave（客机）** 结束会话。
+4. **Close room（房主）** ／ **Leave（客机）** 结束会话。回到主菜单也会结束会话；想再一起玩，载入存档后重新创建或加入即可。
 
 设置随输入自动保存。按键绑定与调试开关仍在 `BepInEx/config/com.ryuka.sulfur.together.cfg`，但连接设置由游戏内页面管理（存于 `coop.json`，不进外部配置管理器）。
 

@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} 離開了" },
     { "key": "toast.disconnectedFromHost", "value": "已與主機中斷連線" },
     { "key": "session.leftToMenu", "value": "你已離開連線。想再一起玩，請載入存檔，在 SULFUR Together 頁面選擇「{button}」。" },
+    { "key": "session.roomClosedToMenu", "value": "你回到主選單，連線房間已關閉。想再開房間，請載入存檔，在 SULFUR Together 頁面選擇「{button}」。" },
     { "key": "session.hostClosedRoom", "value": "主機關閉了連線房間。你現在是單人遊戲。" },
 
     { "key": "session.settingChanged", "value": "{label}：{state}" },

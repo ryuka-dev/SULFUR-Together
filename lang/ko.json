@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} 님이 나갔습니다" },
     { "key": "toast.disconnectedFromHost", "value": "호스트와의 연결이 끊어졌습니다" },
     { "key": "session.leftToMenu", "value": "협동 세션에서 나왔습니다. 다시 함께 플레이하려면 세이브를 불러온 뒤 SULFUR Together 페이지에서 \"{button}\"을(를) 선택하세요." },
+    { "key": "session.roomClosedToMenu", "value": "메인 메뉴로 나가서 협동 방이 닫혔습니다. 다시 호스트하려면 세이브를 불러온 뒤 SULFUR Together 페이지에서 \"{button}\"을(를) 선택하세요." },
     { "key": "session.hostClosedRoom", "value": "호스트가 협동 방을 닫았습니다. 이제 혼자 플레이합니다." },
 
     { "key": "session.settingChanged", "value": "{label}: {state}" },

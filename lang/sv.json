@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} lämnade" },
     { "key": "toast.disconnectedFromHost", "value": "Frånkopplad från värden" },
     { "key": "session.leftToMenu", "value": "Du lämnade co-op-sessionen. För att spela tillsammans igen, ladda en sparfil och välj ”{button}” på SULFUR Together-sidan." },
+    { "key": "session.roomClosedToMenu", "value": "Ditt co-op-rum stängdes när du gick till huvudmenyn. För att vara värd igen, ladda en sparfil och välj ”{button}” på SULFUR Together-sidan." },
     { "key": "session.hostClosedRoom", "value": "Värden stängde co-op-rummet. Du spelar nu på egen hand." },
 
     { "key": "session.settingChanged", "value": "{label}: {state}" },

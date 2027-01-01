@@ -43,7 +43,7 @@ Co-op は**セーブをロードした状態**でホスト／参加します（�
 1. セーブをロードし、**Options → SULFUR Together** を開いて **Player name** を設定。
 2. **ホスト：** **Create game** を押し、**Invite Friends via Steam**（ポート開放不要）またはページに表示の **LANアドレス**（ダイレクトIP）を共有。全員で1つの **Connection key** を共有します。
 3. **参加：** Steam招待を承認／ホストの **Steam ID** を貼って **Join via Steam**、またはホストの**アドレス＋ポート＋接続キー**を入力して **Join game**。
-4. **Close room（ホスト）** ／ **Leave（クライアント）** でセッション終了。
+4. **Close room（ホスト）** ／ **Leave（クライアント）** でセッション終了。メインメニューに戻っても同じく終了します。もう一度一緒に遊ぶには、セーブを読み込んでから作成または参加し直してください。
 
 設定は入力に応じて自動保存されます。キー割り当てと診断トグルは引き続き `BepInEx/config/com.ryuka.sulfur.together.cfg` にありますが、接続設定はゲーム内ページが管理します（`coop.json` に保存、外部設定マネージャーには出しません）。
 

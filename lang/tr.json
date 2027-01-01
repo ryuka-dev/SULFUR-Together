@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} ayrıldı" },
     { "key": "toast.disconnectedFromHost", "value": "Sunucuyla bağlantı kesildi" },
     { "key": "session.leftToMenu", "value": "Eşli oyun oturumundan ayrıldın. Yeniden birlikte oynamak için bir kayıt yükle ve SULFUR Together sayfasında \"{button}\" seçeneğini seç." },
+    { "key": "session.roomClosedToMenu", "value": "Ana menüye dönünce eşli oyun odan kapandı. Yeniden oda kurmak için bir kayıt yükle ve SULFUR Together sayfasında \"{button}\" seçeneğini seç." },
     { "key": "session.hostClosedRoom", "value": "Sunucu eşli oyun odasını kapattı. Artık tek başına oynuyorsun." },
 
     { "key": "session.settingChanged", "value": "{label}: {state}" },

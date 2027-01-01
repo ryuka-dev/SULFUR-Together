@@ -73,12 +73,12 @@ State machine: `Idle → Waiting → HostDrivenInProgress`. `PendingKind`: `Comb
 |---|---|---|
 | Join / Steam join / invite | linked at once; the session starts when the handshake completes (`CoopConnection.ClientGotIn`) | |
 | Leave / Close room on the page | session ends | room closes, every client is told (LK-5) |
-| Going to the main menu (`MainMenuExitPatches`) | session ends (LK-2) | the room stays open |
+| Going to the main menu (`MainMenuExitPatches`) | session ends (LK-2) | room closes (LK-4) |
 | The host closed the room | session ends with a message, no reconnect (LK-5) | |
 | The connection is lost | stays linked, keeps reconnecting every 5 s | the client is shown as left |
 | A first join that gets no answer | given up with a reason after about 10 s (LK-3) | |
 
-- **Going to the main menu.** A client stops following in the prefix of `GoToMainMenu`, before the fade, and the session ends in the postfix of `OnExitPlay`, after the game has rescued insured drops.
+- **Going to the main menu.** A client stops following in the prefix of `GoToMainMenu`, before the fade, and the session ends in the postfix of `OnExitPlay`, after the game has rescued insured drops. A host's room closes at once.
 - **"Closed" against "lost" (LK-5).** A host that ends its session disconnects each client with one byte, `SessionClosed = 115`, as the disconnect's data. Without that byte a client treats the end as a lost connection. A client without LK-5 ignores the byte, so the protocol number did not change.
 - **Before the client is in, its own loads are its own.** `NetClientLoadGate` intercepts nothing until the handshake has completed once (`not-in-yet`), so a join that hangs cannot hold a level exit.
 - **A load held for the host is not lost.** When the session ends while the client's level exit or respawn waits for the host, `TakeHeldLoad` hands it to `CoopConnection.Apply`, which runs it locally once the session is over.

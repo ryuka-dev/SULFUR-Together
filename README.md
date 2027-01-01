@@ -43,7 +43,7 @@ Co-op is hosted/joined from **inside a loaded save** (not the title screen):
 1. Load a save, open **Options → SULFUR Together**, and set your **Player name**.
 2. **Host:** press **Create game**, then **Invite Friends via Steam** (no port forwarding) or share the **LAN address** shown on the page for Direct IP. Everyone shares one **Connection key**.
 3. **Join:** accept a Steam invite / paste the host's **Steam ID** and press **Join via Steam**, or enter the host's **address + port + connection key** and press **Join game**.
-4. **Close room** (host) / **Leave** (client) ends the session.
+4. **Close room** (host) / **Leave** (client) ends the session. Going to the main menu does the same; to play together again, load a save and create or join once more.
 
 Settings auto-save as you type. Config for keybinds and diagnostic toggles still lives in `BepInEx/config/com.ryuka.sulfur.together.cfg`, but connection settings are owned by the in-game page (stored in `coop.json`, kept out of external config managers).
 

@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} が退出しました" },
     { "key": "toast.disconnectedFromHost", "value": "ホストとの接続が切断されました" },
     { "key": "session.leftToMenu", "value": "協力プレイから抜けました。もう一度一緒に遊ぶには、セーブを読み込み、SULFUR Together のページで「{button}」を選んでください。" },
+    { "key": "session.roomClosedToMenu", "value": "メインメニューに戻ったため、協力プレイの部屋を閉じました。もう一度ホストするには、セーブを読み込み、SULFUR Together のページで「{button}」を選んでください。" },
     { "key": "session.hostClosedRoom", "value": "ホストが協力プレイの部屋を閉じました。ここからは一人でのプレイになります。" },
 
     { "key": "session.settingChanged", "value": "{label}：{state}" },

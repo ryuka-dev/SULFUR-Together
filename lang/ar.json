@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "غادر {name}" },
     { "key": "toast.disconnectedFromHost", "value": "تم قطع الاتصال بالمضيف" },
     { "key": "session.leftToMenu", "value": "غادرت جلسة اللعب التعاوني. للعب معاً مجدداً، حمّل ملف حفظ واختر «{button}» في صفحة SULFUR Together." },
+    { "key": "session.roomClosedToMenu", "value": "أدى الانتقال إلى القائمة الرئيسية إلى إغلاق غرفتك التعاونية. للاستضافة مجدداً، حمّل ملف حفظ واختر «{button}» في صفحة SULFUR Together." },
     { "key": "session.hostClosedRoom", "value": "أغلق المضيف الغرفة التعاونية. أنت تلعب الآن بمفردك." },
 
     { "key": "session.settingChanged", "value": "{label}: {state}" },

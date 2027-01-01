@@ -160,7 +160,7 @@ All from `PerfectRandom.Sulfur.Core.dll` via ilspycmd; verified in game. This is
 | `StartLevelRoutineGraph` | `IEnumerator (chapterSO, levelIndex, loadingMode, spawn)` | Sets `currentLevelIndex=levelIndex`; clears `usedUniqueEventThisEnvironment` only when `levelIndex==0` (and run sets at ChurchHub level 0); reads `GlobalSettings.ForceLevelSeed`; `MakerGraphContext.ExecuteGraph` | prefix = pending generation-input snapshot |
 | `CompleteLevel` | `() void` → `OnCompleteLevelRoutine()` | In-run sub-level advance. `OnCompleteLevelRoutine`: `SetState(Cinematic)` → wait 0.5s → `SetState(Loading)` → `currentLevelIndex++` → `SwitchLevelRoutine(currentEnvironment.id, currentLevelIndex)` (or `GetNextEnvironment()` at 0 on overflow) | **bool prefix** = client-led relay intercept; host-transition guard latch (Cinematic window) |
 | `GetNextEnvironment` | `() WorldEnvironmentIds` | Next env in the current act, or `ChurchHub` at act end | used to compute the CompleteLevel relay target |
-| `GoToMainMenu` | `(bool preserveInventory)` → `GoToMainMenuRoutine` | Loads the **separate** `Scenes/MainMenu.unity` (NOT ChurchHub) | prefix = the client stops following; `OnExitPlay` postfix = the client's session ends (`MainMenuExitPatches`) |
+| `GoToMainMenu` | `(bool preserveInventory)` → `GoToMainMenuRoutine` | Loads the **separate** `Scenes/MainMenu.unity` (NOT ChurchHub) | prefix = the client stops following and a host's room closes; `OnExitPlay` postfix = the client's session ends (`MainMenuExitPatches`) |
 | `currentEnvironment` / `currentLevelIndex` | props | current run position | reflected to compute relay targets |
 
 **Level-exit trigger:**

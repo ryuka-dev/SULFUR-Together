@@ -9,11 +9,13 @@ namespace SULFURTogether.Patches
     /// LK-2: going to the main menu leaves the co-op session. Every way there (the pause menu's exit, Save &amp; Exit, a
     /// Hardcore death) runs <c>GameManager.GoToMainMenu</c>, and the world the player shared is gone afterwards.
     ///
-    /// Two moments, because the game takes half a second of fade before it takes the run apart:
-    /// 1. At once, a client stops following the host, so no level load starts under the fade, and a dialogue the game
-    ///    closes on the way out cannot start a boss fight for everyone.
-    /// 2. In <c>OnExitPlay</c>, after the game has rescued the player's insured drops: the session ends. Ending it
-    ///    earlier would take the shared pickups away before that rescue.
+    /// A host's room closes at once: nobody can be led into, or wait in, a world its host has left.
+    ///
+    /// A client takes two steps, because the game takes half a second of fade before it takes the run apart:
+    /// 1. At once, it stops following the host, so no level load starts under the fade, and a dialogue the game closes on
+    ///    the way out cannot start a boss fight for everyone.
+    /// 2. In <c>OnExitPlay</c>, after the game has rescued the player's insured drops, the session ends. Ending it
+    ///    earlier would take the shared pickups away before that rescue. (On a host they stay as its own objects.)
     /// </summary>
     internal static class MainMenuExitPatches
     {
@@ -41,8 +43,10 @@ namespace SULFURTogether.Patches
             {
                 if (CoopConnection.CurrentMode == NetMode.Client)
                     NetLinkState.SetClientLinked(false, "leaving-to-main-menu");
+                else if (CoopConnection.CurrentMode == NetMode.Host)
+                    CoopConnection.OnLeftToMainMenu();
             }
-            catch (Exception ex) { Plugin.Log.Error($"[MainMenuExit] unlink failed: {ex.Message}"); }
+            catch (Exception ex) { Plugin.Log.Error($"[MainMenuExit] leaving failed: {ex.GetType().Name}: {ex.Message}"); }
         }
 
         // An exception here would end the game's own exit routine with the screen still black.

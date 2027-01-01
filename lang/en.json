@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} left" },
     { "key": "toast.disconnectedFromHost", "value": "Disconnected from host" },
     { "key": "session.leftToMenu", "value": "You left the co-op session. To play together again, load a save and choose \"{button}\" on the SULFUR Together page." },
+    { "key": "session.roomClosedToMenu", "value": "Going to the main menu closed your co-op room. To host again, load a save and choose \"{button}\" on the SULFUR Together page." },
     { "key": "session.hostClosedRoom", "value": "The host closed the co-op room. You are playing on your own now." },
 
     { "key": "session.settingChanged", "value": "{label}: {state}" },

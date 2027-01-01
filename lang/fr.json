@@ -12,6 +12,7 @@
     { "key": "toast.playerLeft", "value": "{name} est parti" },
     { "key": "toast.disconnectedFromHost", "value": "Déconnecté de l'hôte" },
     { "key": "session.leftToMenu", "value": "Tu as quitté la session coop. Pour rejouer ensemble, charge une sauvegarde et choisis « {button} » sur la page SULFUR Together." },
+    { "key": "session.roomClosedToMenu", "value": "En revenant au menu principal, tu as fermé ton salon coop. Pour héberger à nouveau, charge une sauvegarde et choisis « {button} » sur la page SULFUR Together." },
     { "key": "session.hostClosedRoom", "value": "L'hôte a fermé le salon coop. Tu joues maintenant en solo." },
 
     { "key": "session.settingChanged", "value": "{label} : {state}" },

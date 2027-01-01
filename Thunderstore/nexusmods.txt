@@ -76,7 +76,7 @@ Co-op is hosted and joined [b]from inside a loaded save[/b] (not from the title 
 [*][b]Steam:[/b] accept the invite (it joins automatically once you load a save), or paste the host's [b]Steam ID[/b] and press [b]Join via Steam[/b]; or[/*]
 [*][b]Direct IP:[/b] enter the host's [b]address[/b], [b]port[/b], and [b]connection key[/b], then press [b]Join game[/b].[/*]
 [/list]
-6. Use [b]Close room[/b] (host) or [b]Leave[/b] (client) to end the session.
+6. Use [b]Close room[/b] (host) or [b]Leave[/b] (client) to end the session. Going to the main menu does the same; to play together again, load a save and create or join once more.
 
 Your settings save automatically as you type.
 
@@ -225,7 +225,7 @@ SULFUR Together 已结束公开测试，转为正式版：整套合作流程可�
 [*][b]Steam：[/b] 接受邀请（载入存档后会自动加入），或粘贴房主的 [b]Steam ID[/b] 后点击 [b]Join via Steam[/b]；或[/*]
 [*][b]直连 IP：[/b] 填入房主的[b]地址[/b]、[b]端口[/b]和[b]连接密钥[/b]，再点击 [b]Join game（加入游戏）[/b]。[/*]
 [/list]
-6. 用 [b]Close room（关闭房间，房主）[/b] 或 [b]Leave（离开，客机）[/b] 结束会话。
+6. 用 [b]Close room（关闭房间，房主）[/b] 或 [b]Leave（离开，客机）[/b] 结束会话。回到主菜单也会结束会话；想再一起玩，载入存档后重新创建或加入即可。
 
 设置会在你输入时自动保存。
 
@@ -370,7 +370,7 @@ Co-op は[b]セーブをロードした状態[/b]でホスト／参加します�
 [*][b]Steam：[/b] 招待を承認する（セーブをロードすると自動で参加）か、ホストの [b]Steam ID[/b] を貼り付けて [b]Join via Steam[/b] を押す；または[/*]
 [*][b]ダイレクトIP：[/b] ホストの[b]アドレス[/b]・[b]ポート[/b]・[b]接続キー[/b]を入力し、[b]Join game（参加）[/b] を押します。[/*]
 [/list]
-6. [b]Close room（ホスト）[/b] または [b]Leave（クライアント）[/b] でセッションを終了します。
+6. [b]Close room（ホスト）[/b] または [b]Leave（クライアント）[/b] でセッションを終了します。メインメニューに戻っても同じく終了します。もう一度一緒に遊ぶには、セーブを読み込んでから作成または参加し直してください。
 
 入力した設定は自動保存されます。
 

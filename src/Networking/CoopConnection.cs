@@ -326,21 +326,28 @@ namespace SULFURTogether.Networking
             Stop("plugin destroyed");
         }
 
-        /// <summary>LK-2: the player has gone to the main menu, so the world this session was about is gone here. A client
-        /// leaves the session and is told how to come back.</summary>
+        /// <summary>LK-2, LK-4: the player has gone to the main menu, so the world this session was about is gone here. A
+        /// client leaves the session and a host closes the room; the player is told how to come back.</summary>
         internal static void OnLeftToMainMenu()
         {
-            if (_service == null || CurrentMode != NetMode.Client) return;
+            if (_service == null) return;
 
-            bool wasInSession = ClientGotIn;
+            bool host = CurrentMode == NetMode.Host;
+            bool wasInSession = host || ClientGotIn;
             bool steam = SteamRelayBridge.IsClientActive; // read before the stop, which closes the relay
             Stop("left-to-main-menu");
             if (!wasInSession) return; // a join still under way is given up without a word about a session
-            UI.CoopToasts.NotifyImportant(UI.CoopLoc.Format("session.leftToMenu",
-                "You left the co-op session. To play together again, load a save and choose \"{button}\" on the SULFUR Together page.",
-                ("button", steam
-                    ? UI.CoopLoc.Get("connect.button.joinViaSteam", "Join via Steam")
-                    : UI.CoopLoc.Get("connect.button.join", "Join game"))));
+
+            string button = host ? UI.CoopLoc.Get("connect.button.create", "Create game")
+                : steam ? UI.CoopLoc.Get("connect.button.joinViaSteam", "Join via Steam")
+                : UI.CoopLoc.Get("connect.button.join", "Join game");
+            UI.CoopToasts.NotifyImportant(host
+                ? UI.CoopLoc.Format("session.roomClosedToMenu",
+                    "Going to the main menu closed your co-op room. To host again, load a save and choose \"{button}\" on the SULFUR Together page.",
+                    ("button", button))
+                : UI.CoopLoc.Format("session.leftToMenu",
+                    "You left the co-op session. To play together again, load a save and choose \"{button}\" on the SULFUR Together page.",
+                    ("button", button)));
         }
 
         public static void Tick()
