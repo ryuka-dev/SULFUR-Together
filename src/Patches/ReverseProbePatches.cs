@@ -1976,6 +1976,12 @@ namespace SULFURTogether.Patches
                 TryPatch(harmony, t, method, Pre(nameof(InputReader_BlockActionWhileDowned_Pre)), null);
             }
 
+            // Using a consumable: every way to do it (the interact button with one selected, the use button in an open
+            // inventory) ends here, before the item's sound plays.
+            var inventoryItem = FindType("PerfectRandom.Sulfur.Core.Items.InventoryItem");
+            if (inventoryItem != null)
+                TryPatch(harmony, inventoryItem, "Consume", Pre(nameof(InputReader_BlockActionWhileDowned_Pre)), null);
+
             // Force a permanent crouch pose while downed and ignore crouch toggling (player can't stand up).
             var walker = FindType("PerfectRandom.Sulfur.Core.Movement.ExtendedAdvancedWalkerController");
             if (walker != null)

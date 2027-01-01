@@ -97,6 +97,21 @@ namespace SULFURTogether.UI
             if (!ResourceParcels.TryDrop(resource, amount)) Refund(resource, amount);
         }
 
+        /// <summary>
+        /// GV-4: a gamepad press gives only from a row whose tooltip, which says what the press does, is on screen. The
+        /// inventory keeps sending the two gamepad inputs to the last row navigated to, also after it was closed and opened
+        /// again, with the row's highlight and tooltip gone. Such a press shows the tooltip and gives nothing.
+        /// </summary>
+        public static bool ShownToGamepad(ResourceDisplayEntry entry)
+        {
+            ResolveFields();
+            if (_tooltip == null || entry == null) return true; // cannot tell: as before
+            Transform tooltip = _tooltip(entry);
+            if (tooltip == null || tooltip.gameObject.activeInHierarchy) return true;
+            if (Allowed(entry, out _)) entry.ShowTooltip(true);
+            return false;
+        }
+
         /// <summary>Append the give lines to the row's tooltip when its inputs give.</summary>
         public static void AppendTooltip(ResourceDisplayEntry entry, bool shown)
         {

@@ -14,8 +14,8 @@ namespace SULFURTogether.UI.VoteOverlay
     /// </summary>
     internal static class VoteOverlayCanvasBuilder
     {
-        public const float PanelWidth  = 480f;
-        public const float PanelHeight = 132f;
+        public const float PanelWidth  = 600f;
+        public const float PanelHeight = 152f;
 
         // Reference-resolution (1920x1080) units. Distance from the top edge to the panel's top — kept below the
         // boss health bar band. Verify against the real boss bar in game and nudge if they overlap.

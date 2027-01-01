@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using SULFURTogether.Networking;
 using SULFURTogether.Networking.Gameplay;
 
@@ -19,6 +18,7 @@ namespace SULFURTogether.UI.RunStatsOverlay
         private static GameObject? _root;
         private static RectTransform? _viewport;
         private static RectTransform? _track;
+        private static RunStatsPageLine? _pageLine;
         private static readonly RunStatsCarouselController _carousel = new RunStatsCarouselController();
         private static readonly List<RunStatsCardView> _cards = new List<RunStatsCardView>();
         private static readonly List<RunStatsCardHoverAnimator> _hoverAnimators = new List<RunStatsCardHoverAnimator>();
@@ -85,10 +85,10 @@ namespace SULFURTogether.UI.RunStatsOverlay
                 {
                     _root.SetActive(true);
                     ApplyTopmostSortingOrder();
+                    RunStatsInputReader.Begin();
                     NetLogger.Info("[RunStatsOverlay] show");
                 }
-                RunStatsCursorControl.Acquire();
-                RunStatsCursorControl.Enforce();
+                RunStatsCursorControl.Apply(RunStatsInputReader.MouseInUse);
                 RefreshIfChanged();
             }
             else if (_shownLastTick)
@@ -122,7 +122,7 @@ namespace SULFURTogether.UI.RunStatsOverlay
         private static void TickInteraction(float dt)
         {
             int delta = RunStatsInputReader.PollDelta();
-            if (delta != 0) _carousel.MoveFocus(delta);
+            if (delta != 0 && _carousel.MoveFocus(delta)) RefreshPageLine();
             _carousel.Tick(dt);
 
             // Exactly one "hot" card: the first one under the pointer, and only while the pointer is inside
@@ -156,19 +156,13 @@ namespace SULFURTogether.UI.RunStatsOverlay
             };
         }
 
-        /// <summary>SULFUR runs all gameplay (hub + every generated level) inside one persistent scene,
-        /// <c>GameScene</c>; the title screen is its own <c>MainMenu</c> scene (same signal CoopConnectPage
-        /// uses to gate Create/Join). Guards against the overlay/cursor-free surviving a return to the title.</summary>
-        private static bool IsInGameScene()
-        {
-            try { return string.Equals(SceneManager.GetActiveScene().name, "GameScene", System.StringComparison.OrdinalIgnoreCase); }
-            catch { return false; }
-        }
+        /// <summary>Guards against the overlay and the freed cursor surviving a return to the title screen.</summary>
+        private static bool IsInGameScene() => LocalWorld.SaveLoaded;
 
         private static void EnsureBuilt()
         {
             if (_root != null) return;
-            _root = RunStatsCanvasBuilder.BuildRoot(out var viewport, out var track);
+            _root = RunStatsCanvasBuilder.BuildRoot(out var viewport, out var track, out _pageLine);
             _viewport = viewport;
             _track = track;
             _carousel.SetTrack(track);
@@ -250,6 +244,8 @@ namespace SULFURTogether.UI.RunStatsOverlay
             }
 
             _carousel.ResetForNewData(_cards.Count);
+            if (font != null) _pageLine?.SetFont(font);
+            RefreshPageLine();
 
             // Force the layout pass NOW so each hover animator captures the card's real layout-assigned
             // baseline position (its animation is deltas around that baseline; capturing before layout ran
@@ -260,6 +256,12 @@ namespace SULFURTogether.UI.RunStatsOverlay
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_track);
             foreach (var card in _cards)
                 _hoverAnimators.Add(new RunStatsCardHoverAnimator(card));
+        }
+
+        private static void RefreshPageLine()
+        {
+            if (_carousel.TryGetPage(out int first, out int last, out int total)) _pageLine?.Show(first, last, total);
+            else _pageLine?.Hide();
         }
 
         /// <summary>Card gap, responsive to the window's aspect ratio: roomy (44px reference units) on normal

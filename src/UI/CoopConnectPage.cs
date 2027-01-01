@@ -8,6 +8,7 @@ using SULFURTogether.Networking.Session;
 using SULFURTogether.Networking.Vote;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace SULFURTogether.UI
 {
@@ -155,6 +156,7 @@ namespace SULFURTogether.UI
         {
             if (_registered) TickConsentView(); // every frame, before the throttle: a decision must not wait on it
             if (!_registered || _ctx == null || _statusHandle == null) return;
+            TickOnScreenKeyboard();
             float now = Time.unscaledTime;
             if (now < _nextTick) return;
             _nextTick = now + 0.4f;
@@ -182,6 +184,28 @@ namespace SULFURTogether.UI
             {
                 // The options page may have been torn down between ticks; ignore — the next BuildPage re-arms us.
             }
+        }
+
+        private static TMP_InputField? _typingIn; // the field of this page being edited, as of the last frame
+
+        /// <summary>PAD-3: when a player without a keyboard starts editing a field of this page, ask Steam for its
+        /// on-screen one.</summary>
+        private static void TickOnScreenKeyboard()
+        {
+            TMP_InputField? field = _ctx.IsAlive ? PlayerInput.TextEntry.Focused() : null;
+            // The keyboard is gone, so the typing is over. While a field is being edited the menu takes no direction or
+            // button, and the player has no key to leave it with.
+            if (SteamTextInput.TakeDismissed() && field != null)
+            {
+                field.DeactivateInputField(true);
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(field.gameObject);
+                field = null;
+            }
+            if (ReferenceEquals(field, _typingIn)) return;
+            _typingIn = field;
+            if (field == null) return;
+            if (PlayerInput.PadGlyph.PadInUse() || SteamTextInput.OnSteamDeck())
+                SteamTextInput.TryShow(PlayerInput.TextEntry.ScreenRect(field));
         }
 
         /// <summary>SR-4: switch the open page between its normal build and the content decision. The page is rebuilt
@@ -898,7 +922,7 @@ namespace SULFURTogether.UI
                 var vote = CoopVoteManager.Current;
                 if (vote != null && vote.HasVote && vote.Phase == VotePhase.Active && vote.Kind == VoteKind.EnableDevMode)
                     text = CoopLoc.Format("connect.devVote.active",
-                        "Vote in progress — {agree}/{total} agreed, {secs}s left. Press Y / N in game.",
+                        "Vote in progress — {agree}/{total} agreed, {secs}s left. Vote in game.",
                         ("agree", vote.AgreeCount.ToString()),
                         ("total", vote.Total.ToString()),
                         ("secs", Mathf.CeilToInt(vote.SecondsRemaining).ToString()));
@@ -1121,7 +1145,7 @@ namespace SULFURTogether.UI
         // PAD-1/PAD-2: a player who opened the page with a gamepad also sees its button. The .cfg key stays in full.
         private static string WithPadButton(string key)
         {
-            string? button = PlayerInput.InteractButton.PadGlyph();
+            string? button = PlayerInput.InteractButton.Glyph();
             return button == null ? key : key + " / " + button;
         }
 

@@ -720,7 +720,7 @@ namespace SULFURTogether.Networking.Gameplay
                         _armedHasEntry = hasEntry;   // LD-TP: remember where the host says "inside" is
                         _armedEntry = entryPos;
                         _padHoldSince = HoldSpent;   // PAD-2: a button already down was pressed for something else
-                        ShowEntryPrompt(InteractButton.PadGlyph());
+                        ShowEntryPrompt(InteractButton.Glyph());
                         break;
 
                     case ArenaCommandKind.Release:
@@ -804,7 +804,7 @@ namespace SULFURTogether.Networking.Gameplay
                     TeleportIntoArena(_armedArena, _armedHasEntry, _armedEntry);
                     return;
                 }
-                string? button = InteractButton.PadGlyph();
+                string? button = InteractButton.Glyph();
                 if (button != _promptButton) ShowEntryPrompt(button); // keyboard to gamepad or back, or a rebind
             }
             catch (Exception ex) { TickGuard.Report("ArenaLockdown.EntryPrompt", ex); }

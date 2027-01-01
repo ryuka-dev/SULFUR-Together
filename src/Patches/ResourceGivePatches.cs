@@ -70,18 +70,18 @@ namespace SULFURTogether.Patches
 
         // The inventory keeps routing use and use-all to the last resource row it navigated to until navigation moves
         // off the rows, even after it is closed and reopened or the mouse takes over, and the keyboard reaches the same
-        // two (Enter, and the drop-item key). Giving from them is for the gamepad, where that row is what the player
-        // is on; a mouse or keyboard player gives with the pointer. Ending a gesture is always allowed.
+        // two (Enter, and the drop-item key). Giving from them is for the gamepad, and only from a row that shows its
+        // tooltip (GV-4); a mouse or keyboard player gives with the pointer. Ending a gesture is always allowed.
         private static void OnNavigateUse_Post(ResourceDisplayEntry __instance)
         {
-            if (GamepadUsed()) ResourceGiveGesture.Press(__instance);
+            if (GamepadUsed() && ResourceGiveGesture.ShownToGamepad(__instance)) ResourceGiveGesture.Press(__instance);
         }
 
         private static void OnNavigateUseEnd_Post(ResourceDisplayEntry __instance) => ResourceGiveGesture.Release(__instance);
 
         private static void OnNavigateUseAll_Post(ResourceDisplayEntry __instance)
         {
-            if (GamepadUsed()) ResourceGiveGesture.DropAll(__instance);
+            if (GamepadUsed() && ResourceGiveGesture.ShownToGamepad(__instance)) ResourceGiveGesture.DropAll(__instance);
         }
 
         // InputReader derives from a type in an assembly this project does not reference, so it is reached by

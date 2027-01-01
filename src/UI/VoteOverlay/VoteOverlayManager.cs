@@ -1,6 +1,7 @@
 using UnityEngine;
 using SULFURTogether.Networking;
 using SULFURTogether.Networking.Vote;
+using SULFURTogether.PlayerInput;
 using SULFURTogether.UI.Shared;
 
 namespace SULFURTogether.UI.VoteOverlay
@@ -98,11 +99,13 @@ namespace SULFURTogether.UI.VoteOverlay
             if (snap.Phase == VotePhase.Active)
             {
                 _panel!.SetTitle(TitleForKind(snap.Kind));
-                _panel.SetSub(CoopLoc.Format("vote.prompt",
-                    "[Y] Agree   [N] Decline — {agree}/{total} agreed, {secs}s",
-                    ("agree", snap.AgreeCount.ToString()),
-                    ("total", snap.Total.ToString()),
-                    ("secs", Mathf.CeilToInt(snap.SecondsRemaining).ToString())));
+                string secs = Mathf.CeilToInt(snap.SecondsRemaining).ToString();
+                string? button = DeclineButton.Glyph();
+                _panel.SetSub(button != null
+                    ? CoopLoc.Format("vote.promptHold", "Hold {button} to decline. Counts as yes in {secs}s",
+                        ("button", button), ("secs", secs))
+                    : CoopLoc.Format("vote.prompt", "[Y] Agree   [N] Decline — {agree}/{total} agreed, {secs}s",
+                        ("agree", snap.AgreeCount.ToString()), ("total", snap.Total.ToString()), ("secs", secs)));
                 return;
             }
 

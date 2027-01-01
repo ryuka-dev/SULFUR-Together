@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using SULFURTogether.PlayerInput;
 
 namespace SULFURTogether.Networking.Vote
 {
@@ -288,18 +289,54 @@ namespace SULFURTogether.Networking.Vote
             _current = snap;
         }
 
-        // ---------------------------------------------------------------- input (Y = agree, N = decline)
+        // ---------------------------------------------------------------- input (Y = agree, N or the held pad button = decline)
+
+        private const float DeclineHoldSeconds = 0.8f;
+        private static bool  _declineArmed;            // the button has been up since the vote came, or since the last cast
+        private static float _declineHeldSince = -1f;
+        private static bool  _declineIsStick;
 
         public static void TickInput(float now)
         {
             var cur = _current;
-            if (cur == null || !cur.HasVote || cur.Phase != VotePhase.Active) return;
+            if (cur == null || !cur.HasVote || cur.Phase != VotePhase.Active)
+            {
+                _declineArmed = false;
+                _declineHeldSince = -1f;
+                return;
+            }
+
+            if (PadDeclines(now)) { LocalCast(VoteChoice.Decline, now); return; }
 
             var kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || TextEntry.Focused() != null) return; // a letter typed into a field is no vote
 
             if (kb.yKey.wasPressedThisFrame)      LocalCast(VoteChoice.Agree,   now);
             else if (kb.nKey.wasPressedThisFrame) LocalCast(VoteChoice.Decline, now);
+        }
+
+        // VOTE-2: a gamepad has no button to spare for yes and no, and not voting already counts as yes. Saying no is a
+        // hold, so a button in use for something else when the vote comes up does not vote.
+        private static bool PadDeclines(float now)
+        {
+            bool held = DeclineButton.PadHeld(out bool isStick);
+            if (isStick != _declineIsStick) // the button changed: what is held was pressed for something else
+            {
+                _declineIsStick = isStick;
+                _declineArmed = false;
+                _declineHeldSince = -1f;
+            }
+            if (!held)
+            {
+                _declineArmed = true;
+                _declineHeldSince = -1f;
+                return false;
+            }
+            if (!_declineArmed) return false;
+            if (_declineHeldSince < 0f) _declineHeldSince = now;
+            if (now - _declineHeldSince < DeclineHoldSeconds) return false;
+            _declineArmed = false; // one cast per hold
+            return true;
         }
 
         private static void LocalCast(VoteChoice choice, float now)

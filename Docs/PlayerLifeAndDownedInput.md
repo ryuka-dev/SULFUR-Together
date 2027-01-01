@@ -46,6 +46,7 @@ Deliberately NOT locked: `Camera` (look), `Interaction`, `UseHUD`. The blacklist
 **B. `InputReader` action patches** (`ApplyInputReaderPatches`) — a small blacklist:
 - `Get*MovementInput` / `IsJumpKeyPressed` → forced to zero/false (movement).
 - Weapon **switch** selectors (`SelectSlot1-5`, `SelectNext/PreviousSlot`, `SelectByScroll`, `SelectLastUsedWeapon`) → blocked.
+- `InventoryItem.Consume` → blocked: a downed player with a consumable selected used to eat it with the interact button. Every way to use one ends in that method.
 - **Everything else stays allowed** — crucially `PauseMenu` (ESC) and `DevToolsToggle` (F3) plus UI navigation, so a downed player can always open the menu and quit.
 
 > History: this used to block ~60 InputReader actions (incl. `PauseMenu`/`DevToolsToggle`) — an effective whitelist that meant a downed player couldn't even quit. It was trimmed to combat-only. The pause/quit is the game's own `InputReader.PauseMenu → GameManager.PauseGame()`, so it uses **whatever key the player bound to TogglePause** (no hardcoded ESC). `PauseGame` only needs `gameState == Running`, which the downed state preserves (death is blocked before the game's Cinematic transition).

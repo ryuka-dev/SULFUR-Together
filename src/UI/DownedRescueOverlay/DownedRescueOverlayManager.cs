@@ -181,7 +181,7 @@ namespace SULFURTogether.UI.DownedRescueOverlay
 
         // PAD-1: the button of whatever the player is holding right now.
         private static string RescueKeyText()
-            => InteractButton.PadGlyph() ?? Plugin.Cfg.PlayerReviveHoldKey.Value.MainKey.ToString();
+            => InteractButton.Glyph() ?? Plugin.Cfg.PlayerReviveHoldKey.Value.MainKey.ToString();
 
         private static bool _wasActiveLastTick;
         private static bool rescueInvolvedLocalLastTick;

@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -35,7 +36,10 @@ namespace SULFURTogether.UI.RunStatsOverlay
         private const float ViewportHeightPx = 560f; // ~200px taller than a card: hover lift/scale/lean must
                                                      // never reach the RectMask2D's top/bottom edges
 
-        public static GameObject BuildRoot(out RectTransform viewport, out RectTransform track)
+        // The page line sits in the slack the viewport keeps below the cards.
+        private const float PageLineLiftPx = 50f;
+
+        public static GameObject BuildRoot(out RectTransform viewport, out RectTransform track, out RunStatsPageLine pageLine)
         {
             var root = new GameObject("RunStatsOverlayCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
 
@@ -83,6 +87,9 @@ namespace SULFURTogether.UI.RunStatsOverlay
             var fitter = trackGo.GetComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            pageLine = new RunStatsPageLine(root.transform,
+                new Vector2(0f, VerticalCenterBiasPx - ViewportHeightPx * 0.5f + PageLineLiftPx));
 
             viewport = viewportRect;
             track = trackRect;

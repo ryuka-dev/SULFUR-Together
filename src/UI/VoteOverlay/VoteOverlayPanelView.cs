@@ -106,10 +106,10 @@ namespace SULFURTogether.UI.VoteOverlay
                 new Vector2(0f, 0.40f), new Vector2(1f, 0.66f),
                 new Vector2(20f, 0f), new Vector2(-20f, 0f));
 
-            var sub = CreateText(root.transform, font, 17f, FontStyles.Normal, TextAlignmentOptions.Center);
+            var sub = CreateText(root.transform, font, 23f, FontStyles.Normal, TextAlignmentOptions.Center);
             var sr = sub.rectTransform;
             sr.anchorMin = new Vector2(0f, 0f);   sr.anchorMax = new Vector2(1f, 0.40f);
-            sr.offsetMin = new Vector2(20f, 12f); sr.offsetMax = new Vector2(-20f, 0f);
+            sr.offsetMin = new Vector2(20f, 10f); sr.offsetMax = new Vector2(-20f, 0f);
 
             return new VoteOverlayPanelView(root, cg, inner, redStroke, yellowStroke, title, sub, tally);
         }

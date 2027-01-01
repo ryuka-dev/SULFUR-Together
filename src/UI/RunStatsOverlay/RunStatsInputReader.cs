@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using SULFURTogether.Networking;
+using SULFURTogether.PlayerInput;
 
 namespace SULFURTogether.UI.RunStatsOverlay
 {
@@ -20,6 +21,22 @@ namespace SULFURTogether.UI.RunStatsOverlay
         private static bool _mouseBroken;
         private static bool _gamepadBroken;
 
+        // Pixels the mouse has to travel, without a longer pause, to count as used: a knock against the desk does not.
+        private const float MouseUsedPixels = 12f;
+        private const float MousePauseSeconds = 0.5f;
+        private static float _mouseTravel;
+        private static float _mouseMovedAt;
+
+        /// <summary>RS-9: the player is using the mouse, not a gamepad. Decides whether the cards show the cursor.</summary>
+        public static bool MouseInUse { get; private set; } = true;
+
+        /// <summary>The cards come up: start from the device the player used last.</summary>
+        public static void Begin()
+        {
+            MouseInUse = !PadGlyph.PadInUse();
+            _mouseTravel = 0f;
+        }
+
         /// <summary>Carousel navigation: -1 (previous), +1 (next), or 0 (no input this frame). Wheel-up = previous,
         /// wheel-down = next; one wheel detent / button press = exactly one card.</summary>
         public static int PollDelta()
@@ -28,9 +45,10 @@ namespace SULFURTogether.UI.RunStatsOverlay
             {
                 try
                 {
+                    NoteMouseTravel(ReadMouseTravel());
                     float scroll = ReadMouseScrollY();
-                    if (scroll > 0.01f) return -1;
-                    if (scroll < -0.01f) return 1;
+                    if (scroll > 0.01f) { MouseInUse = true; return -1; }
+                    if (scroll < -0.01f) { MouseInUse = true; return 1; }
                 }
                 catch (System.Exception ex)
                 {
@@ -44,7 +62,7 @@ namespace SULFURTogether.UI.RunStatsOverlay
                 try
                 {
                     int delta = PollGamepadDelta();
-                    if (delta != 0) return delta;
+                    if (delta != 0) { MouseInUse = false; _mouseTravel = 0f; return delta; }
                 }
                 catch (System.Exception ex)
                 {
@@ -56,12 +74,22 @@ namespace SULFURTogether.UI.RunStatsOverlay
             return 0;
         }
 
-        /// <summary>Current pointer position in screen coordinates, for the hover-tilt hit test. False when no
-        /// mouse exists (or mouse input is broken) — hover simply stays inactive then.</summary>
+        private static void NoteMouseTravel(float pixels)
+        {
+            if (MouseInUse || pixels <= 0f) return;
+            float now = Time.unscaledTime;
+            if (now - _mouseMovedAt > MousePauseSeconds) _mouseTravel = 0f;
+            _mouseMovedAt = now;
+            _mouseTravel += pixels;
+            if (_mouseTravel >= MouseUsedPixels) MouseInUse = true;
+        }
+
+        /// <summary>Current pointer position in screen coordinates, for the hover-tilt hit test. False when the mouse is
+        /// not in use, does not exist or cannot be read — hover simply stays inactive then.</summary>
         public static bool TryGetPointerPosition(out Vector2 position)
         {
             position = default;
-            if (_mouseBroken) return false;
+            if (_mouseBroken || !MouseInUse) return false;
             try
             {
                 return ReadMousePosition(out position);
@@ -79,6 +107,13 @@ namespace SULFURTogether.UI.RunStatsOverlay
         {
             var mouse = Mouse.current;
             return mouse != null ? mouse.scroll.ReadValue().y : 0f;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static float ReadMouseTravel()
+        {
+            var mouse = Mouse.current;
+            return mouse != null ? mouse.delta.ReadValue().magnitude : 0f;
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

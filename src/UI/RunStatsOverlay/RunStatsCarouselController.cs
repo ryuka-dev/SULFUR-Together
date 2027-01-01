@@ -34,9 +34,21 @@ namespace SULFURTogether.UI.RunStatsOverlay
             Apply();
         }
 
-        public void MoveFocus(int delta)
+        /// <summary>False when the row is already at that end.</summary>
+        public bool MoveFocus(int delta)
         {
+            int before = _focusIndex;
             _focusIndex = Mathf.Clamp(_focusIndex + delta, 0, MaxFocus());
+            return _focusIndex != before;
+        }
+
+        /// <summary>The cards in view, counted from 1. False when the whole row fits.</summary>
+        public bool TryGetPage(out int first, out int last, out int total)
+        {
+            first = _focusIndex + 1;
+            last = Mathf.Min(_focusIndex + VisibleCards, _cardCount);
+            total = _cardCount;
+            return MaxFocus() > 0;
         }
 
         public void Tick(float deltaTime)

@@ -24,10 +24,9 @@ namespace SULFURTogether.UI.DownedRescueOverlay
         private static readonly Color BaseStrokeColor = new Color(0.42f, 0.41f, 0.44f, 0.4f); // dim complete outline, always visible
         private static readonly Color ProgressStrokeDim = new Color(0.55f, 0.54f, 0.56f, 0.55f);
         private static readonly Color ProgressStrokeAlive = new Color(1f, 0.60f, 0.25f, 1f); // RunStatsCardView BestValueColor (ember)
-        private static readonly Color TextColorDim = new Color(0.55f, 0.54f, 0.52f, 0.75f);
+        private static readonly Color TextColorDim = new Color(0.78f, 0.76f, 0.73f, 1f); // muted, but read at a glance
         private static readonly Color TextColorAlive = new Color(0.99f, 0.97f, 0.94f, 1f); // RunStatsCardView ValueColor
-        private static readonly Color SubTextColorDim = new Color(0.45f, 0.44f, 0.42f, 0.6f);
-        private static readonly Color SubTextColorAlive = new Color(0.84f, 0.81f, 0.76f, 1f); // RunStatsCardView LabelColor
+        private static readonly Color SubTextColor = new Color(0.84f, 0.81f, 0.76f, 1f); // RunStatsCardView LabelColor
 
         private readonly GameObject _root;
         private readonly RectTransform _rect;
@@ -91,7 +90,9 @@ namespace SULFURTogether.UI.DownedRescueOverlay
             mainRect.offsetMin = new Vector2(24f, 0f);
             mainRect.offsetMax = new Vector2(-24f, -18f);
 
-            var subText = CreateText(root.transform, font, 19f, FontStyles.Normal, TextAlignmentOptions.Center);
+            // The button to hold: the same colour whatever the vitality, or it is hardest to read before the rescue starts.
+            var subText = CreateText(root.transform, font, 26f, FontStyles.Normal, TextAlignmentOptions.Center);
+            subText.color = SubTextColor;
             var subRect = subText.rectTransform;
             subRect.anchorMin = new Vector2(0f, 0f);
             subRect.anchorMax = new Vector2(1f, 0.5f);
@@ -156,14 +157,13 @@ namespace SULFURTogether.UI.DownedRescueOverlay
         public void SetBorderProgress(float progress01) => _progressStroke.SetProgress(progress01);
 
         /// <summary>DR-4: the single continuous 0..1 "vitality" value drives every color lerp on the panel — the
-        /// border progress stroke, both text colors, and the inner tint — from dim/desaturated toward the reused
+        /// border progress stroke, the main text and the inner tint — from dim/desaturated toward the reused
         /// ember/gold accent. Never a discrete phase switch (design spec §6).</summary>
         public void SetVitality(float vitality01)
         {
             float v = Mathf.Clamp01(vitality01);
             _progressStroke.color = Color.Lerp(ProgressStrokeDim, ProgressStrokeAlive, v);
             _mainText.color = Color.Lerp(TextColorDim, TextColorAlive, v);
-            _subText.color = Color.Lerp(SubTextColorDim, SubTextColorAlive, v);
             _innerTint.color = Color.Lerp(InnerTintDim, InnerTintAlive, v);
         }
     }
