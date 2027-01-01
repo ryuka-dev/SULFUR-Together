@@ -33,6 +33,7 @@ namespace SULFURTogether.Patches
             PickupPatches.Apply(harmony);
             ResourceParcelPatches.Apply(harmony);       // GV-1 — a dropped ammo or money parcel pays its exact amount
             ResourceGivePatches.Apply(harmony);         // GV-2 — the inventory's ammo and money rows give in a session
+            PadConsumablePatches.Apply(harmony);        // PAD-1 — holding a co-op prompt on a gamepad does not eat the selected consumable
             LootRollSuppressionPatches.Apply(harmony);
             ChestPatches.Apply(harmony);
             LootablePatches.Apply(harmony);

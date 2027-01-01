@@ -180,6 +180,7 @@ namespace SULFURTogether
             TickGuard.Run("EndlessCardVoteOverlay", UI.EndlessCardVote.EndlessCardVoteOverlay.Tick); // EM-6b-3a: on-card voter stamps + shared card-vote status hint
             TickGuard.Run("CoopConnection", CoopConnection.Tick);
             TickGuard.Run("ResourceParcels", Networking.Gameplay.ResourceParcels.Tick); // GV-1: re-drop what a taken parcel could not credit (no session needed)
+            TickGuard.Run("PadConsumable", Patches.PadConsumablePatches.Tick); // PAD-1: a tap next to a co-op prompt still uses the selected consumable
             TickGuard.Run("PauseControl", Patches.PauseControlPatches.Tick); // 5.7-NP2: seamless un-pause when a session starts with a menu open
 #if NATIVE_UI_LIB
             TickGuard.Run("CoopConnectPage", UI.CoopConnectPage.Tick); // UI-3c: drive the connect page's live status/buttons/list handles

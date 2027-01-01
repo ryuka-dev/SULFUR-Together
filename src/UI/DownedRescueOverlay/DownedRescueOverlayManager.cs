@@ -1,6 +1,7 @@
 using UnityEngine;
 using SULFURTogether.Networking;
 using SULFURTogether.Networking.Gameplay;
+using SULFURTogether.PlayerInput;
 using SULFURTogether.UI.Shared;
 
 namespace SULFURTogether.UI.DownedRescueOverlay
@@ -159,7 +160,7 @@ namespace SULFURTogether.UI.DownedRescueOverlay
             else if (showAsRescuer)
             {
                 string targetName = NetPlayerLifeManager.GetKnownPeerDisplayName(rescue.TargetPeerId);
-                string key = Plugin.Cfg.PlayerReviveHoldKey.Value.MainKey.ToString();
+                string key = RescueKeyText();
                 _panel.SetMainText(CoopLoc.Format("rescue.rescuer.active", "Rescuing {name}", ("name", targetName)));
                 _panel.SetSubText(CoopLoc.Format("rescue.hold", "Hold [{key}]", ("key", key)));
                 _panel.SetBorderProgress(rescue.Progress);
@@ -167,7 +168,7 @@ namespace SULFURTogether.UI.DownedRescueOverlay
             }
             else // showAsRescuerIdle
             {
-                string key = Plugin.Cfg.PlayerReviveHoldKey.Value.MainKey.ToString();
+                string key = RescueKeyText();
                 _panel.SetMainText(CoopLoc.Format("rescue.rescuer.idle", "Rescue {name}", ("name", hintName)));
                 _panel.SetSubText(CoopLoc.Format("rescue.hold", "Hold [{key}]", ("key", key)));
                 _panel.SetBorderProgress(0f);
@@ -177,6 +178,10 @@ namespace SULFURTogether.UI.DownedRescueOverlay
             _shownLastTick = true;
             return true;
         }
+
+        // PAD-1: the button of whatever the player is holding right now.
+        private static string RescueKeyText()
+            => InteractButton.PadGlyph() ?? Plugin.Cfg.PlayerReviveHoldKey.Value.MainKey.ToString();
 
         private static bool _wasActiveLastTick;
         private static bool rescueInvolvedLocalLastTick;

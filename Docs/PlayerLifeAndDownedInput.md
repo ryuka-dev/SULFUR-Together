@@ -11,9 +11,20 @@ The co-op downed/revive lifecycle (Phase 4.3) and how a downed player's input is
 Each peer owns its **own** death — the mod only delays/commits it; it never syncs inventory or death penalties.
 
 - The local player's lethal `Unit.Die` is intercepted (`Unit_Die_Pre` → `NetPlayerLifeManager.TryBlockLocalPlayerDeath`). Instead of dying, the player enters a **downed** state (`EnterLocalDownedState`): `SetUnitState("Incapacitated")`, health pinned to `PlayerDownedHealthFloor`, `SetInvulnerableForDuration(huge)`, control locks applied, and a `Downed` `PlayerLifeState` is published.
-- A teammate revives by holding `PlayerReviveHoldKey` (default `E`) near the downed player, within `PlayerReviveDistance`, for `PlayerReviveHoldSeconds`. **(DR-1) The Host owns the rescue clock, not the rescuer's client**: the rescuer's client only reports hold-start/hold-stop edges (`RescueHoldStart`/`RescueHoldStop`); the Host times the hold, re-validates eligibility (target still downed, rescuer still alive, still in range) every tick, and broadcasts the authoritative progress (`RescueProgress`) to every peer so the rescuer's and the downed player's HUD always show the identical value — never two independently-timed local guesses. On completion the Host runs the existing accept path (`ReviveAccepted`); on an invalidated hold it broadcasts `RescueCancelled`. Revive heals to `PlayerReviveHealthRatio` of max HP.
+- A teammate revives by holding `PlayerReviveHoldKey` (default `E`), or the gamepad's Interact button (PAD-1, see §1a), near the downed player, within `PlayerReviveDistance`, for `PlayerReviveHoldSeconds`. **(DR-1) The Host owns the rescue clock, not the rescuer's client**: the rescuer's client only reports hold-start/hold-stop edges (`RescueHoldStart`/`RescueHoldStop`); the Host times the hold, re-validates eligibility (target still downed, rescuer still alive, still in range) every tick, and broadcasts the authoritative progress (`RescueProgress`) to every peer so the rescuer's and the downed player's HUD always show the identical value — never two independently-timed local guesses. On completion the Host runs the existing accept path (`ReviveAccepted`); on an invalidated hold it broadcasts `RescueCancelled`. Revive heals to `PlayerReviveHealthRatio` of max HP.
 - **(DR-2) The downed/rescue HUD** is a real uGUI overlay (`src/UI/DownedRescueOverlay/`), not IMGUI — see [CoopUiPlan.md](CoopUiPlan.md) UI-4. It only ever renders `NetPlayerLifeManager.CurrentRescueDisplay`, the client-side mirror of the Host's authoritative state; it is never a second source of truth for rescue progress.
 - **Native death commits** (the real death actually happens) when: the host decides all players are down, the rescue times out (`PlayerDownedRescueTimeoutSeconds`, `0` = infinite wait), or a network `NativeDeathCommit` arrives. Committing arms the death-respawn epoch (see [SceneTransitionAndLinkState.md](SceneTransitionAndLinkState.md) §7).
+
+### 1a. The gamepad button (PAD-1)
+
+`src/PlayerInput/InteractButton.cs` is the only place co-op code reads the game's `OnFoot/Interact` action, so a rebind in the game's options applies here too.
+
+- It counts only while a **gamepad** control drives the action. On the keyboard the `.cfg` key stays the one that revives: the game's Interact key and `PlayerReviveHoldKey` are separate settings.
+- It counts only while the action is enabled. Opening a menu or the inventory ends a gamepad hold, and the button has to be pressed again afterwards. The `.cfg` key keeps its old behaviour there.
+- The prompt shows the glyph of the device used last (`InputIconsSwitcher`), or the `.cfg` key when that is the keyboard.
+- A consumable in the selected slot is eaten by the same button. While a downed teammate is in reach, `PadConsumablePatches` holds the press back: released within 0.3 s it eats as always, held longer it only revives.
+- Interact is also Reload on the default pad layout, so starting a revive can reload the gun once, as any Interact does in the game.
+- The rescuer repeats `RescueHoldStart` every 0.5 s until the Host's progress arrives. The Host drops a start it cannot use yet (another rescuer's slot in its release grace, the rescuer a step too far), and the hold used to stay dead until the key was released.
 
 Key flags: `_localDowned`, `_localNativeDeathCommitted`, `_localControlLocksApplied`. Config: `EnableCoopPlayerDownedRevive` (master), `LogPlayerLifeSync` (logging).
 
@@ -45,7 +56,7 @@ Deliberately NOT locked: `Camera` (look), `Interaction`, `UseHUD`. The blacklist
 
 ## 3. Config (`NetworkPlayerLifeExperimental`)
 
-`EnableCoopPlayerDownedRevive`, `LogPlayerLifeSync`, `PlayerDownedRescueTimeoutSeconds` (0=infinite), `PlayerReviveHoldSeconds`, `PlayerReviveDistance`, `PlayerReviveHealthRatio`, `PlayerDownedHealthFloor`, `PlayerReviveHoldKey` (default E).
+`EnableCoopPlayerDownedRevive`, `LogPlayerLifeSync`, `PlayerDownedRescueTimeoutSeconds` (0=infinite), `PlayerReviveHoldSeconds`, `PlayerReviveDistance`, `PlayerReviveHealthRatio`, `PlayerDownedHealthFloor`, `PlayerReviveHoldKey` (default E; keyboard and mouse only, a gamepad uses the game's own Interact binding).
 
 ---
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
+using SULFURTogether.PlayerInput;
 
 namespace SULFURTogether.Networking.Gameplay
 {
@@ -67,6 +68,8 @@ namespace SULFURTogether.Networking.Gameplay
         // Rescuer-local edge detection only (DR-1): which downed peer we've told the Host we're holding for.
         // The Host owns the actual rescue clock — this field never drives a progress value, only start/stop edges.
         private static string _activeReviveTarget = "";
+        private const float HoldStartRetrySeconds = 0.5f;
+        private static float _nextHoldStartAt;
 
         internal enum RescueEndReason { None, Completed, Cancelled }
 
@@ -692,13 +695,22 @@ namespace SULFURTogether.Networking.Gameplay
             if (_localDowned || _localNativeDeathCommitted) return;
             if (_localTransform == null) return;
 
-            if (!Plugin.Cfg.PlayerReviveHoldKey.Value.IsPressed() || !TryFindNearestDownedPeer(out var target, out var distance))
+            // PAD-1: the .cfg key, or the gamepad button the player has bound to the game's Interact.
+            bool held = InteractButton.PadHeld() || InteractButton.KeyHeld(Plugin.Cfg.PlayerReviveHoldKey.Value);
+            if (!held || !TryFindNearestDownedPeer(out var target, out var distance))
             {
                 StopLocalRescueHold();
                 return;
             }
 
-            if (_activeReviveTarget == target.PeerId) return; // already holding for this target; Host owns timing
+            if (_activeReviveTarget == target.PeerId)
+            {
+                // Already holding for this target; the Host owns the timing. It drops a start it cannot use yet (another
+                // rescuer's slot still in its release grace, this player a step too far), so ask again until it runs.
+                bool running = _rescueDisplay.Active && _rescueDisplay.TargetPeerId == target.PeerId;
+                if (!running && Time.unscaledTime >= _nextHoldStartAt) SendRescueHoldStart(target.PeerId, distance);
+                return;
+            }
 
             if (!string.IsNullOrEmpty(_activeReviveTarget))
                 StopLocalRescueHold(); // switched target without releasing the key first
@@ -709,6 +721,7 @@ namespace SULFURTogether.Networking.Gameplay
 
         private static void SendRescueHoldStart(string targetPeerId, float distance)
         {
+            _nextHoldStartAt = Time.unscaledTime + HoldStartRetrySeconds;
             var request = BuildLocalState(NetPlayerLifeStateKind.RescueHoldStart, targetPeerId, $"hold revive distance={distance:F2}m");
             NetGameplaySyncBridge.ReportPlayerLifeState(request);
             if (NetConfig.GetMode() == NetMode.Host)

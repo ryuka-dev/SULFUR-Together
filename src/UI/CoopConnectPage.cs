@@ -348,7 +348,7 @@ namespace SULFURTogether.UI
                 v => { try { Plugin.Cfg.EnableCoopToasts.Value = v; } catch { } });
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.showHudStatus", "Show network status on HUD"), CoopLoc.Get("connect.value.comingSoon", "Coming soon"));
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.showNames", "Show other players' names"), CoopLoc.Get("connect.value.comingSoon", "Coming soon"));
-            ctx.AddReadonlyText(CoopLoc.Get("connect.label.rescueKey", "Rescue key"), KeyText(() => Plugin.Cfg.PlayerReviveHoldKey.Value.ToString()));
+            ctx.AddReadonlyText(CoopLoc.Get("connect.label.rescueKey", "Rescue key"), KeyText(() => WithPadButton(Plugin.Cfg.PlayerReviveHoldKey.Value.ToString())));
             ctx.AddReadonlyText(CoopLoc.Get("connect.label.confirmEnterKey", "Confirm-enter-boss-room key"), KeyText(() => Plugin.Cfg.ArenaEnterConfirmKey.Value.ToString()));
 
             // --- Session settings (host-authoritative; rest deferred §7) --------------------------------
@@ -1146,6 +1146,13 @@ namespace SULFURTogether.UI
         private static string KeyText(Func<string> read)
         {
             try { return read(); } catch { return "(unset)"; }
+        }
+
+        // PAD-1: a player who opened the page with a gamepad also sees its button. The .cfg key stays in full.
+        private static string WithPadButton(string key)
+        {
+            string? button = PlayerInput.InteractButton.PadGlyph();
+            return button == null ? key : key + " / " + button;
         }
 
         private static void OpenUrl(string url)
